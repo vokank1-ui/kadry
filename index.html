@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Кадры">
+<meta name="apple-mobile-web-app-title" content="Кадри">
 <meta name="theme-color" content="#0f0f12">
-<title>Кадры — словарь из сериалов</title>
+<title>Кадри — словник із серіалів</title>
 <link rel="apple-touch-icon" id="touchIcon" href="">
 <style>
   :root {
@@ -30,6 +30,7 @@
   .tabs button { flex: 1; height: 36px; border-radius: 9px; color: var(--muted); font-size: 15px; font-weight: 600; }
   .tabs button.active { background: var(--panel2); color: var(--text); }
   .tabs .n { font-weight: 400; opacity: .7; margin-left: 5px; }
+  .top-btn { width: 40px; height: 40px; border-radius: 10px; background: var(--panel); font-size: 24px; line-height: 1; color: var(--text); }
   .sync-ind { width: 40px; height: 40px; border-radius: 10px; background: var(--panel); font-size: 17px; color: var(--muted); }
   .sync-ind span { display: inline-block; }
   .sync-ind.ok { color: var(--ok); }
@@ -88,7 +89,7 @@
   .sheet-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
 
   label.field { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 14px; }
-  textarea, input.text { width: 100%; font: inherit; font-size: 16px; /* 16px — чтобы iPhone не зумил */
+  textarea, input.text, select.text { width: 100%; font: inherit; font-size: 16px; /* 16px — чтобы iPhone не зумил */
     color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
   textarea { resize: vertical; }
   .box input.text { background: var(--bg); }
@@ -128,8 +129,47 @@
   .selbar button { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; }
   .sel-all { background: var(--panel2); }
   .sel-del { background: var(--danger); color: #fff; }
+  .sel-cat { background: var(--accent); color: #111; }
+  .sel-cat:disabled { opacity: .4; }
   .sel-del:disabled { opacity: .4; }
   h4 { margin: 24px 0 0; color: var(--muted); font-weight: 500; font-size: 14px; }
+
+  /* ---------- Категории ---------- */
+  .cat-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cat-row:last-child { border-bottom: 0; }
+  .cat-row label { flex: 1; display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 32px; }
+  .cat-row input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+  .cat-row .cnt { color: var(--muted); font-size: 14px; margin-left: auto; }
+  .cat-row .del { color: var(--muted); font-size: 22px; width: 36px; height: 36px; flex-shrink: 0; }
+  .add-cat { display: flex; gap: 8px; margin-top: 10px; }
+  .add-cat input { flex: 1; }
+  .add-cat button { width: 50px; border-radius: 12px; background: var(--accent); color: #111; font-size: 24px; font-weight: 700; }
+  .dev-toggle { display: block; margin: 0 0 12px; color: var(--muted); font-size: 14px; padding: 8px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+  .chips button.active { border-color: var(--accent); color: var(--accent); }
+  .item div.cat { color: var(--muted); font-size: 12px; padding: 0 10px 8px; margin-top: -4px; }
+  .grid-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .grid-head h4 { margin: 0; flex: 1; }
+  .grid-head select { width: auto; max-width: 55%; padding: 8px 10px; }
+  .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: none; align-items: flex-end; justify-content: center; }
+  .modal.open { display: flex; }
+  .modal .panel { background: var(--panel); width: 100%; max-width: 520px; border-radius: 18px 18px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 80vh; overflow: auto; }
+  .modal .panel h3 { margin: 0 0 6px; font-size: 17px; }
+  .modal .panel .btn-wide { background: var(--panel2); }
+  .modal .panel .btn-wide.quiet { background: transparent; }
+
+  /* ---------- Просмотр карточек по порядку (из «☰») ---------- */
+  .sheet.viewer { z-index: 15; }
+  #editor { z-index: 16; }
+  .viewer .stage { background: #000; }
+  .v-cats { padding: 10px 12px 2px; }
+  .v-nav { display: flex; align-items: center; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .v-nav .btn-icon:disabled { opacity: .3; }
+  .v-hint { flex: 1; text-align: center; color: var(--muted); font-size: 13px; }
+  .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .item img { pointer-events: none; }
 
   .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #333; color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 50; font-size: 15px;
@@ -144,14 +184,15 @@
   <div class="top">
     <div class="tabs">
       <button id="tabMain">Рандомайзер<span class="n" id="cntMain"></span></button>
-      <button id="tabNew">Новые<span class="n" id="cntNew"></span></button>
+      <button id="tabNew">Нові<span class="n" id="cntNew"></span></button>
     </div>
-    <button class="sync-ind hidden" id="syncInd" aria-label="Синхронизация"><span>✓</span></button>
+    <button class="top-btn hidden" id="moreBtn" aria-label="Редагувати картку">⋯</button>
+    <button class="sync-ind hidden" id="syncInd" aria-label="Синхронізація"><span>✓</span></button>
   </div>
 
   <div class="stage" id="stage">
     <img id="frame" alt="">
-    <div class="hint" id="hint">Нажми на экран, чтобы увидеть перевод</div>
+    <div class="hint" id="hint">Натисни на екран, щоб побачити переклад</div>
 
     <div class="empty hidden" id="empty">
       <h2 id="emptyTitle"></h2>
@@ -161,104 +202,154 @@
     <div class="reveal" id="reveal">
       <div class="words" id="rWords"></div>
       <div class="sentence" id="rSentence"></div>
-      <div class="actions">
-        <button class="move-btn hidden" id="moveBtn">✓ В рандомайзер</button>
-        <button class="edit-link" id="editCurrent">Изменить</button>
+      <div class="actions hidden" id="revealActions">
+        <button class="move-btn" id="moveBtn">✓ У рандомайзер</button>
       </div>
     </div>
 
-    <button class="float-btn fs-exit" id="fsExit" aria-label="Выйти из полного экрана">✕</button>
-    <button class="float-btn fs-next" id="fsNext" aria-label="Следующий">→</button>
+    <button class="float-btn fs-exit" id="fsExit" aria-label="Вийти з повного екрана">✕</button>
+    <button class="float-btn fs-next" id="fsNext" aria-label="Наступна">→</button>
   </div>
 
   <div class="bar">
-    <button class="btn-icon" id="openLibrary" aria-label="Словарь">☰<span class="dot hidden" id="backupDot"></span></button>
-    <button class="btn-main" id="next">Следующий →</button>
-    <button class="btn-icon" id="fsBtn" aria-label="Во весь экран">⛶</button>
-    <button class="btn-icon" id="openAdd" aria-label="Добавить">＋</button>
+    <button class="btn-icon" id="openLibrary" aria-label="Словник">☰<span class="dot hidden" id="backupDot"></span></button>
+    <button class="btn-main" id="next">Далі →</button>
+    <button class="btn-icon" id="fsBtn" aria-label="На весь екран">⛶</button>
+    <button class="btn-icon" id="openAdd" aria-label="Додати">＋</button>
   </div>
 </div>
 
 <!-- ================= Добавление / редактирование ================= -->
 <div class="sheet" id="editor">
   <div class="sheet-head">
-    <button class="left" id="edCancel">Отмена</button>
-    <h3 id="edTitle">Новая карточка</h3>
-    <button class="right" id="edSave">Сохранить</button>
+    <button class="left" id="edCancel">Скасувати</button>
+    <h3 id="edTitle">Нова картка</h3>
+    <button class="right" id="edSave">Зберегти</button>
   </div>
   <div class="sheet-body">
-    <label class="field">Скриншот с субтитрами</label>
+    <label class="field">Скриншот із субтитрами</label>
     <label class="pick" id="pick">
       <span id="pickText"></span>
       <img id="pickImg" class="hidden" alt="">
       <input type="file" accept="image/*" id="fileInput" class="vh">
     </label>
 
-    <label class="field" for="edWords">Слова и перевод</label>
-    <textarea id="edWords" rows="4" placeholder="lot — группа, шайка&#10;last — продержаться, протянуть"></textarea>
+    <label class="field" for="edWords">Слова і переклад</label>
+    <textarea id="edWords" rows="4" placeholder="lot — група, банда&#10;last — протриматися, протягнути"></textarea>
 
-    <label class="field" for="edSentence">Перевод всего предложения</label>
-    <textarea id="edSentence" rows="3" placeholder="Перевод фразы из субтитров"></textarea>
+    <label class="field" for="edSentence">Переклад усього речення</label>
+    <textarea id="edSentence" rows="3" placeholder="Переклад фрази із субтитрів"></textarea>
 
-    <label class="field">Куда положить</label>
+    <label class="field">Категорія</label>
+    <div class="chips" id="edCats"></div>
+
+    <label class="field">Куди покласти</label>
     <div class="seg">
-      <button type="button" id="stNew">Новые</button>
+      <button type="button" id="stNew">Нові</button>
       <button type="button" id="stMain">Рандомайзер</button>
     </div>
 
-    <button class="btn-wide danger hidden" id="edDelete">Удалить карточку</button>
+    <button class="btn-wide danger hidden" id="edDelete">Видалити картку</button>
   </div>
 </div>
 
 <!-- ================= Словарь: список, синхронизация, бэкап ================= -->
 <div class="sheet" id="library">
   <div class="sheet-head">
-    <button class="left" id="libSelect">Выбрать</button>
-    <h3 id="libTitle">Словарь</h3>
+    <button class="left" id="libSelect">Вибрати</button>
+    <h3 id="libTitle">Словник</h3>
     <button class="right" id="libClose">Готово</button>
   </div>
   <div class="sheet-body">
     <div class="box">
-      <p><b>Синхронизация</b></p>
-      <p class="small" id="syncInfo"></p>
-      <label class="field" for="syncRepo">Закрытый репозиторий (логин/название)</label>
-      <input class="text" id="syncRepo" placeholder="vokank1-ui/kadry-data" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <label class="field" for="syncToken">Ключ доступа (token)</label>
-      <input class="text" id="syncToken" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
-      <div class="row">
-        <button class="btn-wide accent" id="syncSave">Сохранить</button>
-        <button class="btn-wide" id="syncNow">Синхронизировать</button>
+      <p><b>Фільтр рандомайзера</b></p>
+      <p class="small">Стоїть галочка — картки цієї категорії потрапляють у рандомайзер. Цифра — скільки їх там.</p>
+      <div id="catList"></div>
+      <div class="add-cat">
+        <input class="text" id="newCat" placeholder="Нова категорія" maxlength="40" autocomplete="off">
+        <button id="addCat" aria-label="Додати категорію">＋</button>
       </div>
-      <button class="btn-wide quiet hidden" id="syncOff">Отключить синхронизацию на этом устройстве</button>
     </div>
 
-    <button class="btn-wide accent hidden" id="moveAllNew" style="margin:0 0 12px"></button>
+    <button class="dev-toggle" id="devToggle">⚙ Налаштування розробника ▸</button>
+    <div id="devBox" class="hidden">
+    <div class="box">
+      <p><b>Синхронізація</b></p>
+      <p class="small" id="syncInfo"></p>
+      <label class="field" for="syncRepo">Закритий репозиторій (логін/назва)</label>
+      <input class="text" id="syncRepo" placeholder="vokank1-ui/kadry-data" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="field" for="syncToken">Ключ доступу (token)</label>
+      <input class="text" id="syncToken" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+      <div class="row">
+        <button class="btn-wide accent" id="syncSave">Зберегти</button>
+        <button class="btn-wide" id="syncNow">Синхронізувати</button>
+      </div>
+      <button class="btn-wide quiet hidden" id="syncOff">Вимкнути синхронізацію на цьому пристрої</button>
+    </div>
 
     <div class="box">
-      <p><b>Бэкап</b></p>
+      <p><b>Бекап</b></p>
       <p class="small" id="lastBackup"></p>
-      <p class="small">Сохраняет все карточки в один файл — его можно положить в «Файлы» или iCloud.</p>
+      <p class="small">Зберігає всі картки в один файл — його можна покласти у «Файли» або iCloud.</p>
       <div class="row">
-        <button class="btn-wide accent" id="exportBtn">Экспорт</button>
-        <label class="btn-wide" for="importInput">Импорт</label>
+        <button class="btn-wide accent" id="exportBtn">Експорт</button>
+        <label class="btn-wide" for="importInput">Імпорт</label>
       </div>
-      <button class="btn-wide accent hidden" id="saveExport">💾 Сохранить файл бэкапа</button>
+      <button class="btn-wide accent hidden" id="saveExport">💾 Зберегти файл бекапу</button>
       <input type="file" id="importInput" class="vh">
     </div>
 
     <div class="box">
-      <p><b>Перенос из Telegram</b></p>
-      <p class="small">Только на компьютере, в Chrome или Edge. Выбери папку, которую создал Telegram Desktop при «Экспорте истории чата» (формат JSON).</p>
-      <label class="btn-wide" for="tgInput" id="tgLabel">Импорт из Telegram</label>
+      <p><b>Перенесення з Telegram</b></p>
+      <p class="small">Лише на комп’ютері, у Chrome або Edge. Обери папку, яку створив Telegram Desktop під час «Експорту історії чату» (формат JSON).</p>
+      <label class="btn-wide" for="tgInput" id="tgLabel">Імпорт із Telegram</label>
       <input type="file" id="tgInput" class="vh" webkitdirectory multiple>
     </div>
+    </div><!-- /devBox -->
 
-    <h4 id="gridTitle"></h4>
+    <button class="btn-wide accent hidden" id="moveAllNew" style="margin:0 0 12px"></button>
+
+    <div class="grid-head">
+      <h4 id="gridTitle"></h4>
+      <select class="text" id="gridFilter" aria-label="Показати картки"></select>
+    </div>
     <div class="grid" id="grid"></div>
   </div>
   <div class="selbar hidden" id="selBar">
-    <button class="sel-all" id="selAll">Выбрать все</button>
-    <button class="sel-del" id="selDelete" disabled>Удалить (0)</button>
+    <button class="sel-all" id="selAll">Усі</button>
+    <button class="sel-cat" id="selCat" disabled>Категорія</button>
+    <button class="sel-del" id="selDelete" disabled>Видалити (0)</button>
+  </div>
+</div>
+
+<!-- ================= Просмотр карточек по порядку ================= -->
+<div class="sheet viewer" id="viewer">
+  <div class="sheet-head">
+    <button class="left" id="vClose">Закрити</button>
+    <h3 id="vPos"></h3>
+    <button class="right" id="vEdit" aria-label="Редагувати картку" style="font-size:26px;line-height:1">⋯</button>
+  </div>
+  <div class="stage" id="vStage">
+    <img id="vImg" alt="">
+    <div class="reveal" id="vReveal">
+      <div class="words" id="vWords"></div>
+      <div class="sentence" id="vSentence"></div>
+    </div>
+  </div>
+  <div class="chips v-cats" id="vCats"></div>
+  <div class="v-nav">
+    <button class="btn-icon" id="vPrev" aria-label="Попередня">←</button>
+    <div class="v-hint">Свайп або стрілки — гортати.<br>Натисни на кадр — переклад.</div>
+    <button class="btn-icon" id="vNext" aria-label="Наступна">→</button>
+  </div>
+</div>
+
+<!-- ================= Выбор категории для нескольких карточек ================= -->
+<div class="modal" id="catModal">
+  <div class="panel">
+    <h3 id="catModalTitle">Категорія</h3>
+    <div id="catModalList"></div>
+    <button class="btn-wide quiet" id="catModalCancel">Скасувати</button>
   </div>
 </div>
 
@@ -393,7 +484,181 @@ let mode = localStorage.getItem('kadry-mode') === 'new' ? 'new' : 'main';
 
 const statusOf = c => (c.status === 'new' ? 'new' : 'main');
 const recordOf = id => cards.find(c => c.id === id) || tombs.get(id);
-const pool = () => cards.filter(c => statusOf(c) === mode);
+// Карточки текущей вкладки. В рандомайзере учитывается фильтр по категориям.
+const pool = () => cards.filter(c => statusOf(c) === mode && (mode !== 'main' || inFilter(c)));
+
+/* =====================================================================
+   Категории (сериалы)
+   Список категорий синхронизируется между устройствами.
+   Галочки фильтра — свои на каждом устройстве.
+   ===================================================================== */
+const CATS_KEY = 'kadry-cats';
+const FILTER_KEY = 'kadry-filter';
+const LAST_CAT_KEY = 'kadry-last-cat';
+const DEFAULT_CATS = ['Game of Thrones', 'Friends', 'The Boys'];
+
+function readCats() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CATS_KEY));
+    if (c && typeof c === 'object') return c;
+  } catch {}
+  const d = {};
+  DEFAULT_CATS.forEach((name, i) => { d[name] = { name, created: i + 1, updated: 1 }; });
+  return d;
+}
+let catsMem = readCats();
+const getCats = () => catsMem;
+function saveCats(c) {
+  catsMem = c;
+  localStorage.setItem(CATS_KEY, JSON.stringify(c));
+}
+function activeCatNames() {
+  return Object.values(catsMem).filter(c => !c.deleted)
+    .sort((a, b) => (a.created || 0) - (b.created || 0)).map(c => c.name);
+}
+// Категория карточки ('' = без категории; удалённая категория тоже считается «без категории»)
+function catOf(card) {
+  const n = card.cat || '';
+  return n && catsMem[n] && !catsMem[n].deleted ? n : '';
+}
+
+let excluded = new Set();
+try { excluded = new Set(JSON.parse(localStorage.getItem(FILTER_KEY) || '[]')); } catch {}
+const inFilter = c => !excluded.has(catOf(c));
+const saveFilter = () => localStorage.setItem(FILTER_KEY, JSON.stringify([...excluded]));
+
+// Слияние списка категорий с GitHub. Возвращает true, если на GitHub нужно отправить наш вариант.
+function mergeCats(remoteCats) {
+  const r = remoteCats && typeof remoteCats === 'object' ? remoteCats : {};
+  const local = { ...catsMem };
+  for (const [n, rc] of Object.entries(r)) {
+    const l = local[n];
+    if (!l || (rc.updated || 0) > (l.updated || 0)) local[n] = rc;
+  }
+  let pushNeeded = false;
+  for (const [n, l] of Object.entries(local)) {
+    const rc = r[n];
+    if (!rc || (l.updated || 0) > (rc.updated || 0) || !!l.deleted !== !!rc.deleted) pushNeeded = true;
+  }
+  saveCats(local);
+  return pushNeeded;
+}
+
+function renderCatList() {
+  const list = $('catList');
+  list.innerHTML = '';
+  const counts = new Map();
+  cards.forEach(c => {
+    if (statusOf(c) !== 'main') return;
+    const k = catOf(c);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  });
+  const rows = [...activeCatNames().map(n => ({ key: n, label: n, del: true })), { key: '', label: 'Без категорії', del: false }];
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'cat-row';
+    const lab = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !excluded.has(r.key);
+    cb.addEventListener('change', () => {
+      if (cb.checked) excluded.delete(r.key); else excluded.add(r.key);
+      saveFilter();
+      deck = [];
+      updateCount();
+      if (mode === 'main' && (!current || !inFilter(current))) { current = null; nextCard(); }
+      else if (mode === 'main' && !current) nextCard();
+    });
+    const name = document.createElement('span');
+    name.textContent = r.label;
+    const cnt = document.createElement('span');
+    cnt.className = 'cnt';
+    cnt.textContent = counts.get(r.key) || 0;
+    lab.append(cb, name, cnt);
+    row.append(lab);
+    if (r.del) {
+      const d = document.createElement('button');
+      d.className = 'del';
+      d.textContent = '×';
+      d.setAttribute('aria-label', 'Видалити категорію');
+      d.addEventListener('click', () => deleteCategory(r.key));
+      row.append(d);
+    } else {
+      const spacer = document.createElement('span');
+      spacer.style.cssText = 'width:36px;flex-shrink:0';
+      row.append(spacer);
+    }
+    list.append(row);
+  }
+}
+
+function addCategory() {
+  const name = $('newCat').value.trim().replace(/\s+/g, ' ');
+  if (!name) { toast('Впиши назву категорії'); return; }
+  if (activeCatNames().some(n => n.toLowerCase() === name.toLowerCase())) { toast('Така категорія вже є'); return; }
+  const now = Date.now();
+  saveCats({ ...catsMem, [name]: { name, created: now, updated: now } });
+  $('newCat').value = '';
+  afterLocalChange();
+  toast(`Категорію «${name}» додано`);
+}
+$('addCat').addEventListener('click', addCategory);
+$('newCat').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCategory(); } });
+
+async function deleteCategory(name) {
+  const ids = cards.filter(c => c.cat === name).map(c => c.id);
+  const msg = `Видалити категорію «${name}»?` + (ids.length ? `\nЇї картки (${ids.length}) не видаляться, а стануть «Без категорії».` : '');
+  if (!confirm(msg)) return;
+  saveCats({ ...catsMem, [name]: { ...catsMem[name], name, deleted: true, updated: Date.now() } });
+  excluded.delete(name);
+  saveFilter();
+  if (ids.length) await setCategory(ids, '');
+  else afterLocalChange();
+  toast(`Категорію «${name}» видалено`);
+}
+
+async function setCategory(ids, cat) {
+  const now = Date.now();
+  const list = [];
+  for (const id of ids) {
+    const c = cards.find(x => x.id === id);
+    if (!c || (c.cat || '') === cat) continue;
+    list.push({ ...c, cat, updated: now, dirty: true });
+  }
+  if (list.length) {
+    await dbPutMany(list);
+    list.forEach(upsertLocal);
+  }
+  afterLocalChange();
+  const cur = current && cards.find(c => c.id === current.id);
+  if (cur) current = cur;
+  if (mode === 'main' && cur && !inFilter(cur)) { current = null; nextCard(); }
+  return list.length;
+}
+
+// Окно «Указать категорию» для выделенных карточек
+function openCatModal() {
+  const list = $('catModalList');
+  list.innerHTML = '';
+  $('catModalTitle').textContent = `Категорія для вибраних: ${selected.size} шт.`;
+  for (const [key, label] of [...activeCatNames().map(n => [n, n]), ['', 'Без категорії']]) {
+    const b = document.createElement('button');
+    b.className = 'btn-wide';
+    b.textContent = label;
+    b.addEventListener('click', async () => {
+      closeCatModal();
+      const ids = [...selected];
+      setSelectMode(false);
+      await setCategory(ids, key);
+      toast(`Готово: ${ids.length} шт. → ${label}`);
+    });
+    list.append(b);
+  }
+  $('catModal').classList.add('open');
+}
+function closeCatModal() { $('catModal').classList.remove('open'); }
+$('catModalCancel').addEventListener('click', closeCatModal);
+$('catModal').addEventListener('click', e => { if (e.target === $('catModal')) closeCatModal(); });
 
 function normalize(r) {
   if (r.status !== 'new') r.status = 'main';
@@ -413,8 +678,13 @@ function removeLocal(id, tomb) {
 // Всё, что нужно сделать после любого изменения карточек на этом устройстве
 function afterLocalChange() {
   updateCount();
-  if (libraryOpen()) renderLibrary();
+  refreshOpenLists();
   scheduleSync();
+}
+// Если открыт просмотр по порядку — обновляем только его (список под ним перерисуется при закрытии)
+function refreshOpenLists() {
+  if (viewerOpen()) renderViewer();
+  else if (libraryOpen()) renderLibrary();
 }
 
 /* =====================================================================
@@ -422,7 +692,7 @@ function afterLocalChange() {
    ===================================================================== */
 function updateCount() {
   const nNew = cards.filter(c => statusOf(c) === 'new').length;
-  const nMain = cards.length - nNew;
+  const nMain = cards.filter(c => statusOf(c) === 'main' && inFilter(c)).length;
   $('cntMain').textContent = nMain ? nMain : '';
   $('cntNew').textContent = nNew ? nNew : '';
   $('tabMain').classList.toggle('active', mode === 'main');
@@ -470,28 +740,33 @@ function showCard(card) {
   $('empty').classList.add('hidden');
   $('rWords').textContent = card.words || '';
   $('rSentence').textContent = card.sentence || '';
-  $('moveBtn').classList.toggle('hidden', statusOf(card) !== 'new');
+  $('revealActions').classList.toggle('hidden', statusOf(card) !== 'new');
   $('reveal').classList.remove('open');
   $('reveal').classList.remove('hidden');
   $('hint').classList.remove('hidden');
+  $('moreBtn').classList.remove('hidden');
 }
 
 function showEmpty() {
   current = null;
+  $('moreBtn').classList.add('hidden');
   $('frame').classList.add('hidden');
   $('frame').removeAttribute('src');
   $('reveal').classList.remove('open');
   $('reveal').classList.add('hidden');
   $('hint').classList.add('hidden');
   if (mode === 'new') {
-    $('emptyTitle').textContent = 'Новых карточек нет';
-    $('emptyText').textContent = 'Добавь новые через «＋» — они появятся здесь. Выученные переноси в рандомайзер.';
+    $('emptyTitle').textContent = 'Нових карток немає';
+    $('emptyText').textContent = 'Додай нові через «＋» — вони з’являться тут. Вивчені переноси в рандомайзер.';
   } else if (!cards.length) {
-    $('emptyTitle').textContent = 'Карточек пока нет';
-    $('emptyText').textContent = 'Нажми «＋», чтобы добавить первую, или загрузи бэкап через «☰ → Импорт».';
+    $('emptyTitle').textContent = 'Карток поки немає';
+    $('emptyText').textContent = 'Натисни «＋», щоб додати першу, або завантаж бекап через «☰ → Налаштування розробника → Імпорт».';
+  } else if (cards.some(c => statusOf(c) === 'main')) {
+    $('emptyTitle').textContent = 'Під фільтр нічого не підходить';
+    $('emptyText').textContent = 'Постав галочки біля потрібних категорій у «☰ → Фільтр рандомайзера».';
   } else {
-    $('emptyTitle').textContent = 'В рандомайзере пусто';
-    $('emptyText').textContent = 'Все карточки сейчас во вкладке «Новые». Выучил слово — нажми «В рандомайзер».';
+    $('emptyTitle').textContent = 'У рандомайзері порожньо';
+    $('emptyText').textContent = 'Усі картки зараз у вкладці «Нові». Вивчив слово — натисни «У рандомайзер».';
   }
   $('empty').classList.remove('hidden');
 }
@@ -508,11 +783,8 @@ $('stage').addEventListener('click', e => {
   $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
 });
 $('next').addEventListener('click', nextCard);
-$('editCurrent').addEventListener('click', () => {
-  if (!current) return;
-  setFullscreen(false);
-  openEditor(current.id);
-});
+// «⋯» сверху — редактировать карточку на экране (в полноэкранном режиме кнопки нет)
+$('moreBtn').addEventListener('click', () => { if (current) openEditor(current.id); });
 $('moveBtn').addEventListener('click', async () => {
   if (!current) return;
   await setStatus([current.id], 'main');
@@ -585,6 +857,15 @@ window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
 // На компьютере: стрелка вправо — следующий, пробел — показать/скрыть перевод
 document.addEventListener('keydown', e => {
+  // В просмотре по порядку: стрелки влево/вправо листают, пробел — перевод
+  if (viewerOpen() && !$('editor').classList.contains('open')) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); vGo(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); vGo(1); }
+    if (e.key === ' ') { e.preventDefault(); $('vReveal').classList.toggle('open'); }
+    if (e.key === 'Escape') closeViewer();
+    return;
+  }
   if (document.querySelector('.sheet.open') || !current) return;
   if (e.key === 'ArrowRight') { e.preventDefault(); nextCard(); }
   if (e.key === ' ') {
@@ -597,7 +878,7 @@ document.addEventListener('keydown', e => {
 /* =====================================================================
    Добавление / редактирование карточки
    ===================================================================== */
-const PICK_HTML = '📷 Выбрать скриншот<small>На компьютере можно просто нажать Ctrl+V или перетащить картинку сюда</small>';
+const PICK_HTML = '📷 Вибрати скриншот<small>На комп’ютері можна просто натиснути Ctrl+V або перетягнути картинку сюди</small>';
 let editingId = null;
 let pendingImage = null;
 let pickUrl = null;
@@ -614,6 +895,19 @@ function renderSeg() {
   $('stNew').classList.toggle('active', edStatus === 'new');
   $('stMain').classList.toggle('active', edStatus === 'main');
 }
+let edCat = '';
+function renderEdCats() {
+  const box = $('edCats');
+  box.innerHTML = '';
+  for (const [key, label] of [['', 'Без категорії'], ...activeCatNames().map(n => [n, n])]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.classList.toggle('active', edCat === key);
+    b.addEventListener('click', () => { edCat = key; renderEdCats(); });
+    box.append(b);
+  }
+}
 $('stNew').addEventListener('click', () => { edStatus = 'new'; renderSeg(); });
 $('stMain').addEventListener('click', () => { edStatus = 'main'; renderSeg(); });
 
@@ -623,11 +917,15 @@ function openEditor(id = null) {
   $('fileInput').value = '';
   $('pickText').innerHTML = PICK_HTML;
   const card = id ? cards.find(c => c.id === id) : null;
-  $('edTitle').textContent = card ? 'Изменить карточку' : 'Новая карточка';
+  $('edTitle').textContent = card ? 'Редагувати картку' : 'Нова картка';
   $('edWords').value = card ? card.words : '';
   $('edSentence').value = card ? card.sentence : '';
   edStatus = card ? statusOf(card) : 'new';
   renderSeg();
+  // Нова картка получает категорию, выбранную в прошлый раз (удобно, когда добавляешь пачку из одного сериала)
+  const lastCat = localStorage.getItem(LAST_CAT_KEY) || '';
+  edCat = card ? catOf(card) : (catsMem[lastCat] && !catsMem[lastCat].deleted ? lastCat : '');
+  renderEdCats();
   $('edDelete').classList.toggle('hidden', !card);
   setPickPreview(card ? card.image : null);
   $('editor').classList.add('open');
@@ -641,7 +939,7 @@ $('openAdd').addEventListener('click', () => openEditor());
 $('edCancel').addEventListener('click', closeEditor);
 
 async function handlePicked(file) {
-  $('pickText').textContent = 'Обрабатываю…';
+  $('pickText').textContent = 'Обробляю…';
   $('pickText').classList.remove('hidden');
   pendingImage = await prepareImage(file);
   $('pickText').innerHTML = PICK_HTML;
@@ -672,41 +970,42 @@ $('edSave').addEventListener('click', async () => {
   const sentence = $('edSentence').value.trim();
   const old = editingId ? cards.find(c => c.id === editingId) : null;
   const image = pendingImage || (old && old.image);
-  if (!image) { toast('Выбери скриншот'); return; }
-  if (!words) { toast('Впиши слово и перевод'); return; }
+  if (!image) { toast('Обери скриншот'); return; }
+  if (!words) { toast('Впиши слово і переклад'); return; }
 
   const now = Date.now();
   const card = old
-    ? { ...old, image, words, sentence, status: edStatus, updated: now, dirty: true, img: pendingImage ? null : old.img }
-    : { id: newId(), created: now, updated: now, image, words, sentence, status: edStatus, dirty: true, img: null };
+    ? { ...old, image, words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
+    : { id: newId(), created: now, updated: now, image, words, sentence, status: edStatus, cat: edCat, dirty: true, img: null };
+  if (!old) localStorage.setItem(LAST_CAT_KEY, edCat);
 
   try {
     await dbPut(card);
   } catch (err) {
-    toast('Не удалось сохранить: ' + err.message);
+    toast('Не вдалося зберегти: ' + err.message);
     return;
   }
   upsertLocal(card);
-  if (!old && statusOf(card) === mode) {
+  if (!old && pool().includes(card)) {
     deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, card.id); // в случайное место колоды
   }
   closeEditor();
   afterLocalChange();
   if (current && current.id === card.id) {
-    if (statusOf(card) === mode) showCard(card); else { current = null; nextCard(); }
+    if (pool().includes(card)) showCard(card); else { current = null; nextCard(); }
   } else if (!current) {
     nextCard();
   }
-  toast(old ? 'Сохранено' : (statusOf(card) === 'new' ? 'Добавлено в «Новые»' : 'Добавлено в рандомайзер'));
+  toast(old ? 'Збережено' : (statusOf(card) === 'new' ? 'Додано в «Нові»' : 'Додано в рандомайзер'));
 });
 
 $('edDelete').addEventListener('click', async () => {
   if (!editingId) return;
-  if (!confirm('Удалить эту карточку?')) return;
+  if (!confirm('Видалити цю картку?')) return;
   const id = editingId;
   closeEditor();
   await deleteCards([id]);
-  toast('Удалено');
+  toast('Видалено');
 });
 
 /* =====================================================================
@@ -718,13 +1017,15 @@ const libraryOpen = () => $('library').classList.contains('open');
 function renderLibrary() {
   thumbUrls.forEach(u => URL.revokeObjectURL(u));
   thumbUrls = [];
-  $('libTitle').textContent = `Словарь (${cards.length})`;
+  $('libTitle').textContent = `Словник (${cards.length})`;
   const nNew = cards.filter(c => statusOf(c) === 'new').length;
-  $('moveAllNew').textContent = `Все новые → в рандомайзер (${nNew})`;
+  $('moveAllNew').textContent = `Усі нові → у рандомайзер (${nNew})`;
   $('moveAllNew').classList.toggle('hidden', !nNew);
+  renderCatList();
+  renderGridFilter();
   const grid = $('grid');
   grid.innerHTML = '';
-  [...cards].sort((a, b) => b.created - a.created).forEach(card => {
+  visibleCards().sort(libSort).forEach(card => {
     const url = URL.createObjectURL(card.image);
     thumbUrls.push(url);
     const btn = document.createElement('button');
@@ -736,16 +1037,35 @@ function renderLibrary() {
     if (statusOf(card) === 'new') {
       const b = document.createElement('span');
       b.className = 'badge';
-      b.textContent = 'новая';
+      b.textContent = 'нова';
       cap.append(b);
     }
     cap.append((card.words || '').split('\n')[0]);
+    const catLine = document.createElement('div');
+    catLine.className = 'cat';
+    catLine.textContent = catOf(card) || 'Без категорії';
     const check = document.createElement('span');
     check.className = 'check';
-    btn.append(img, cap, check);
+    btn.append(img, cap, catLine, check);
+    // Долгое нажатие (0.5 с) — включает выделение и отмечает карточку
+    let pressTimer = null, longPressed = false;
+    const cancelPress = () => clearTimeout(pressTimer);
+    btn.addEventListener('pointerdown', () => {
+      longPressed = false;
+      cancelPress();
+      pressTimer = setTimeout(() => {
+        longPressed = true;
+        if (!selectMode) setSelectMode(true);
+        toggleSelected(card.id);
+        if (navigator.vibrate) navigator.vibrate(20);
+      }, 500);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancelPress));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
     btn.addEventListener('click', () => {
+      if (longPressed) { longPressed = false; return; }
       if (selectMode) toggleSelected(card.id);
-      else openEditor(card.id);
+      else openViewer(card.id);
     });
     grid.append(btn);
   });
@@ -755,6 +1075,105 @@ function renderLibrary() {
   renderBackupInfo();
   renderSyncInfo();
 }
+
+/* ---------- Просмотр по порядку: листать карточки и быстро ставить категорию ---------- */
+const libSort = (a, b) => b.created - a.created;   // порядок как в списке «☰»
+let vList = [], vIndex = 0, vUrl = null, vShownId = null, vShownImage = null;
+const viewerOpen = () => $('viewer').classList.contains('open');
+
+function openViewer(id) {
+  vList = visibleCards().sort(libSort).map(c => c.id);
+  vIndex = Math.max(0, vList.indexOf(id));
+  vShownId = null;
+  $('viewer').classList.add('open');
+  renderViewer();
+}
+function closeViewer() {
+  $('viewer').classList.remove('open');
+  if (vUrl) URL.revokeObjectURL(vUrl);
+  vUrl = null; vShownId = null; vShownImage = null;
+  if (libraryOpen()) renderLibrary();
+}
+function renderViewer() {
+  vList = vList.filter(id => cards.some(c => c.id === id));   // удалённые выкидываем
+  if (!vList.length) { closeViewer(); return; }
+  vIndex = Math.max(0, Math.min(vIndex, vList.length - 1));
+  const card = cards.find(c => c.id === vList[vIndex]);
+  if (vShownId !== card.id || vShownImage !== card.image) {
+    if (vUrl) URL.revokeObjectURL(vUrl);
+    vUrl = URL.createObjectURL(card.image);
+    $('vImg').src = vUrl;
+    vShownId = card.id;
+    vShownImage = card.image;
+    $('vReveal').classList.remove('open');
+  }
+  $('vWords').textContent = card.words || '';
+  $('vSentence').textContent = card.sentence || '';
+  $('vPos').textContent = `${vIndex + 1} / ${vList.length}`;
+  $('vPrev').disabled = vIndex === 0;
+  $('vNext').disabled = vIndex === vList.length - 1;
+  const box = $('vCats');
+  box.innerHTML = '';
+  const active = catOf(card);
+  for (const [key, label] of [...activeCatNames().map(n => [n, n]), ['', 'Без категорії']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = (active === key ? '✓ ' : '') + label;
+    b.classList.toggle('active', active === key);
+    b.addEventListener('click', () => { if (active !== key) setCategory([card.id], key); });
+    box.append(b);
+  }
+}
+function vGo(d) {
+  const n = vIndex + d;
+  if (n < 0 || n >= vList.length) return;
+  vIndex = n;
+  renderViewer();
+}
+$('vClose').addEventListener('click', closeViewer);
+$('vEdit').addEventListener('click', () => { if (vList.length) openEditor(vList[vIndex]); });
+$('vPrev').addEventListener('click', () => vGo(-1));
+$('vNext').addEventListener('click', () => vGo(1));
+// Свайп влево/вправо по кадру
+let vsx = 0, vsy = 0, vSwiped = false;
+$('vStage').addEventListener('touchstart', e => { const t = e.touches[0]; vsx = t.clientX; vsy = t.clientY; vSwiped = false; }, { passive: true });
+$('vStage').addEventListener('touchend', e => {
+  const t = e.changedTouches[0];
+  const dx = t.clientX - vsx, dy = t.clientY - vsy;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { vSwiped = true; vGo(dx < 0 ? 1 : -1); }
+}, { passive: true });
+$('vStage').addEventListener('click', () => {
+  if (vSwiped) { vSwiped = false; return; }
+  $('vReveal').classList.toggle('open');
+});
+
+// Какие карточки показывать в списке (выпадающий список над карточками)
+let gridFilter = '*';
+const visibleCards = () => cards.filter(c => gridFilter === '*' || catOf(c) === gridFilter);
+function renderGridFilter() {
+  const s = $('gridFilter');
+  const opts = [['*', 'Усі категорії'], ['', 'Без категорії'], ...activeCatNames().map(n => [n, n])];
+  if (!opts.some(o => o[0] === gridFilter)) gridFilter = '*';
+  s.innerHTML = '';
+  for (const [v, l] of opts) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = l;
+    s.append(o);
+  }
+  s.value = gridFilter;
+}
+$('gridFilter').addEventListener('change', () => {
+  gridFilter = $('gridFilter').value;
+  selected.clear();
+  renderLibrary();
+});
+
+function setDevOpen(on) {
+  $('devBox').classList.toggle('hidden', !on);
+  $('devToggle').textContent = on ? '⚙ Налаштування розробника ▾' : '⚙ Налаштування розробника ▸';
+}
+$('devToggle').addEventListener('click', () => setDevOpen($('devBox').classList.contains('hidden')));
 
 $('openLibrary').addEventListener('click', () => {
   $('saveExport').classList.add('hidden');
@@ -771,7 +1190,7 @@ $('libClose').addEventListener('click', () => {
 $('moveAllNew').addEventListener('click', async () => {
   const ids = cards.filter(c => statusOf(c) === 'new').map(c => c.id);
   if (!ids.length) return;
-  if (!confirm(`Перенести все новые карточки (${ids.length}) в рандомайзер?`)) return;
+  if (!confirm(`Перенести всі нові картки (${ids.length}) у рандомайзер?`)) return;
   const n = await setStatus(ids, 'main');
   toast(`Перенесено в рандомайзер: ${n}`);
 });
@@ -783,7 +1202,7 @@ const selected = new Set();
 function setSelectMode(on) {
   selectMode = on;
   selected.clear();
-  $('libSelect').textContent = on ? 'Отмена' : 'Выбрать';
+  $('libSelect').textContent = on ? 'Скасувати' : 'Вибрати';
   $('selBar').classList.toggle('hidden', !on);
   refreshSelection();
 }
@@ -798,30 +1217,35 @@ function refreshSelection() {
     el.classList.toggle('selected', on);
     el.querySelector('.check').textContent = on ? '✓' : '';
   }
-  $('selDelete').textContent = `Удалить (${selected.size})`;
+  $('selDelete').textContent = `Видалити (${selected.size})`;
   $('selDelete').disabled = selected.size === 0;
-  $('selAll').textContent = selected.size && selected.size === cards.length ? 'Снять все' : 'Выбрать все';
+  $('selCat').disabled = selected.size === 0;
+  const vis = visibleCards();
+  $('selAll').textContent = vis.length && vis.every(c => selected.has(c.id)) ? 'Зняти' : 'Усі';
   $('gridTitle').textContent = selectMode
-    ? 'Нажимай на карточки, которые хочешь удалить'
-    : (cards.length ? 'Все карточки — нажми, чтобы изменить' : 'Карточек пока нет');
+    ? `Вибрано: ${selected.size}`
+    : (vis.length ? `Карток: ${vis.length}` : 'Карток немає');
 }
 
 $('libSelect').addEventListener('click', () => setSelectMode(!selectMode));
+// «Все» выделяет только карточки, видимые сейчас в списке (с учётом выбранной категории)
 $('selAll').addEventListener('click', () => {
-  if (selected.size === cards.length) selected.clear();
-  else cards.forEach(c => selected.add(c.id));
+  const vis = visibleCards();
+  if (vis.every(c => selected.has(c.id))) vis.forEach(c => selected.delete(c.id));
+  else vis.forEach(c => selected.add(c.id));
   refreshSelection();
 });
+$('selCat').addEventListener('click', () => { if (selected.size) openCatModal(); });
 $('selDelete').addEventListener('click', async () => {
   const ids = [...selected];
   if (!ids.length) return;
-  if (!confirm(`Удалить выбранные карточки: ${ids.length} шт.? Вернуть их можно будет только из бэкапа.`)) return;
+  if (!confirm(`Видалити вибрані картки: ${ids.length} шт.? Повернути їх можна буде лише з бекапу.`)) return;
   try {
     setSelectMode(false);
     await deleteCards(ids);
-    toast(`Удалено карточек: ${ids.length}`);
+    toast(`Видалено карток: ${ids.length}`);
   } catch (err) {
-    toast('Не удалось удалить: ' + err.message);
+    toast('Не вдалося видалити: ' + err.message);
   }
 });
 
@@ -852,14 +1276,14 @@ async function gh(path, { method = 'GET', body, accept } = {}) {
   });
 }
 function ghErrorText(status, detail) {
-  if (status === 401) return 'GitHub не принял ключ доступа. Проверь его (может, срок действия истёк).';
-  if (status === 404) return 'Репозиторий не найден, или у ключа нет к нему доступа.';
+  if (status === 401) return 'GitHub не прийняв ключ доступу. Перевір його (можливо, строк дії минув).';
+  if (status === 404) return 'Репозиторій не знайдено, або ключ не має до нього доступу.';
   if (status === 403 || status === 429) {
     return /rate limit|secondary/i.test(detail)
-      ? 'GitHub временно ограничил число запросов. Продолжу автоматически минут через 10.'
-      : 'У ключа не хватает прав. Нужно право «Contents: Read and write».';
+      ? 'GitHub тимчасово обмежив кількість запитів. Продовжу автоматично хвилин за 10.'
+      : 'Ключу бракує прав. Потрібне право «Contents: Read and write».';
   }
-  return `Ошибка GitHub ${status}${detail ? ': ' + detail : ''}`;
+  return `Помилка GitHub ${status}${detail ? ': ' + detail : ''}`;
 }
 async function ghCheck(res) {
   if (res.ok) return res;
@@ -922,6 +1346,11 @@ async function syncOnce() {
   }
   const rc = remote.index.cards || {};
 
+  // ---- 0. Список категорий ----
+  const catsBefore = JSON.stringify(catsMem);
+  const catsPush = mergeCats(remote.index.categories);
+  const catsChanged = JSON.stringify(catsMem) !== catsBefore;
+
   // ---- 1. Забираем с GitHub то, что новее, чем на этом устройстве ----
   const incoming = [];
   const adopt = [];
@@ -944,7 +1373,7 @@ async function syncOnce() {
   await runPool(toDownload, 4, async x => {
     x.image = await downloadImage(x.r.img, remote.commitSha);
     dl++;
-    setSyncStatus('busy', `Загрузка карточек: ${dl} из ${toDownload.length}`);
+    setSyncStatus('busy', `Завантаження карток: ${dl} з ${toDownload.length}`);
   });
 
   const toStore = [];
@@ -966,7 +1395,7 @@ async function syncOnce() {
     if (!image) continue;
     const card = {
       id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '',
-      status: r.status === 'new' ? 'new' : 'main', img: r.img, image, dirty: false,
+      status: r.status === 'new' ? 'new' : 'main', cat: r.cat || '', img: r.img, image, dirty: false,
     };
     upsertLocal(card); toStore.push(card); changed = true;
   }
@@ -974,7 +1403,7 @@ async function syncOnce() {
     if (recordOf(l.id) === l) { l.img = img; toStore.push(l); }
   }
   if (toStore.length) await dbPutMany(toStore);
-  if (changed) refreshAfterSync();
+  if (changed || catsChanged) refreshAfterSync();
 
   // ---- 2. Отправляем на GitHub то, что изменилось на этом устройстве ----
   const pushList = [];
@@ -983,7 +1412,7 @@ async function syncOnce() {
     if (l.deleted) { if (l.dirty) pushList.push(l); continue; }
     if (l.dirty || !r || (l.updated || 0) > (r.updated || 0) || !(l.img && remote.paths.has(l.img))) pushList.push(l);
   }
-  if (!pushList.length) return 'done';
+  if (!pushList.length && !catsPush) return 'done';
 
   const totalUp = pushList.filter(l => !l.deleted && !(l.img && remote.paths.has(l.img))).length;
   const newIndex = { ...rc };
@@ -1006,7 +1435,7 @@ async function syncOnce() {
     if (!(img && remote.paths.has(img))) {
       if (uploads >= CHUNK) { more = true; continue; }
       uploads++;
-      setSyncStatus('busy', `Отправка карточек: ${uploads} из ${totalUp}`);
+      setSyncStatus('busy', `Надсилання карток: ${uploads} з ${totalUp}`);
       const b = await ghJson('/git/blobs', { method: 'POST', body: { content: await blobToB64(l.image), encoding: 'base64' } });
       img = `images/${l.id}-${l.updated || l.created}.${extFor(l.image)}`;
       tree.push({ path: img, mode: '100644', type: 'blob', sha: b.sha });
@@ -1014,12 +1443,12 @@ async function syncOnce() {
     if (r && !r.deleted && r.img && r.img !== img) delPath(r.img);
     newIndex[l.id] = {
       id: l.id, created: l.created, updated: l.updated || l.created,
-      words: l.words || '', sentence: l.sentence || '', status: statusOf(l), img,
+      words: l.words || '', sentence: l.sentence || '', status: statusOf(l), cat: l.cat || '', img,
     };
     pushed.push({ rec: l, img });
   }
 
-  tree.push({ path: 'cards.json', mode: '100644', type: 'blob', content: JSON.stringify({ version: 1, cards: newIndex }) });
+  tree.push({ path: 'cards.json', mode: '100644', type: 'blob', content: JSON.stringify({ version: 1, categories: catsMem, cards: newIndex }) });
   const t = await ghJson('/git/trees', { method: 'POST', body: { base_tree: remote.treeSha, tree } });
   const c = await ghJson('/git/commits', { method: 'POST', body: { message: 'sync', tree: t.sha, parents: [remote.commitSha] } });
   try {
@@ -1050,7 +1479,7 @@ async function runSync() {
   clearTimeout(syncTimer);
   if (!syncCfg() || !db) return;
   if (syncing) { syncAgain = true; return; }
-  if (!navigator.onLine) { setSyncStatus('error', 'Нет интернета — синхронизирую, когда появится.'); return; }
+  if (!navigator.onLine) { setSyncStatus('error', 'Немає інтернету — синхронізую, коли з’явиться.'); return; }
   syncing = true;
   setSyncStatus('busy', '');
   try {
@@ -1058,12 +1487,12 @@ async function runSync() {
     while (true) {
       const res = await syncOnce();
       if (res === 'retry') {
-        if (++retries > 3) throw new Error('Не получилось записать изменения. Попробую позже.');
+        if (++retries > 3) throw new Error('Не вдалося записати зміни. Спробую пізніше.');
         continue;
       }
       if (res === 'more') {
         retries = 0;
-        setSyncStatus('busy', 'Пауза 45 сек, чтобы не превысить лимит GitHub, потом продолжу…');
+        setSyncStatus('busy', 'Пауза 45 с, щоб не перевищити ліміт GitHub, потім продовжу…');
         await sleep(45000);
         continue;
       }
@@ -1073,7 +1502,7 @@ async function runSync() {
     setSyncStatus('ok');
   } catch (e) {
     const offline = /fetch|Load failed|NetworkError/i.test(e.message || '');
-    setSyncStatus('error', offline ? 'Нет связи с GitHub. Попробую позже.' : e.message);
+    setSyncStatus('error', offline ? 'Немає зв’язку з GitHub. Спробую пізніше.' : e.message);
     if (e.status === 403 || e.status === 429) scheduleSync(10 * 60 * 1000);
   } finally {
     syncing = false;
@@ -1083,9 +1512,9 @@ async function runSync() {
 
 function refreshAfterSync() {
   updateCount();
-  if (libraryOpen()) renderLibrary();
+  refreshOpenLists();
   const cur = current && cards.find(c => c.id === current.id);
-  if (!cur || statusOf(cur) !== mode) {
+  if (!cur || !pool().includes(cur)) {
     current = null;
     nextCard();
   } else if (cur !== current) {
@@ -1110,16 +1539,16 @@ function renderSyncInfo() {
     (syncState === 'ok' ? ' ok' : syncState === 'error' ? ' err' : syncState === 'busy' ? ' busy' : '');
   ind.firstChild.textContent = syncState === 'busy' ? '⟳' : syncState === 'error' ? '⚠' : '✓';
   let text;
-  if (!cfg) text = 'Выключена: карточки хранятся только на этом устройстве.';
-  else if (syncState === 'busy') text = 'Синхронизация… ' + syncMsg;
+  if (!cfg) text = 'Вимкнено: картки зберігаються лише на цьому пристрої.';
+  else if (syncState === 'busy') text = 'Синхронізація… ' + syncMsg;
   else if (syncState === 'error') text = '⚠ ' + syncMsg;
   else {
     const t = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
     text = t
-      ? `✓ Синхронизировано в ${new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-      : 'Подключено, жду первой синхронизации.';
+      ? `✓ Синхронізовано о ${new Date(t).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`
+      : 'Підключено, чекаю першої синхронізації.';
   }
-  if (cfg && syncPublicWarn) text += ' ⚠ Репозиторий ОТКРЫТЫЙ — сделай его Private в настройках GitHub!';
+  if (cfg && syncPublicWarn) text += ' ⚠ Репозиторій ВІДКРИТИЙ — зроби його Private у налаштуваннях GitHub!';
   $('syncInfo').textContent = text;
   $('syncInfo').classList.toggle('warn', !!cfg && (syncState === 'error' || syncPublicWarn));
 }
@@ -1127,7 +1556,7 @@ function fillSyncForm() {
   const c = syncCfg();
   $('syncRepo').value = c ? c.repo : '';
   $('syncToken').value = '';
-  $('syncToken').placeholder = c ? 'ключ сохранён (можно оставить пустым)' : 'github_pat_…';
+  $('syncToken').placeholder = c ? 'ключ збережено (можна залишити порожнім)' : 'github_pat_…';
   $('syncOff').classList.toggle('hidden', !c);
   renderSyncInfo();
 }
@@ -1137,24 +1566,24 @@ $('syncSave').addEventListener('click', () => {
     .replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
   const old = syncCfg() || {};
   const token = $('syncToken').value.trim() || old.token;
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('Впиши репозиторий в виде логин/название'); return; }
-  if (!token) { toast('Вставь ключ доступа'); return; }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('Впиши репозиторій у вигляді логін/назва'); return; }
+  if (!token) { toast('Встав ключ доступу'); return; }
   localStorage.setItem(SYNC_KEY, JSON.stringify({ repo, token }));
   fillSyncForm();
-  toast('Сохранено, синхронизирую…');
+  toast('Збережено, синхронізую…');
   runSync();
 });
 $('syncNow').addEventListener('click', () => {
-  if (!syncCfg()) { toast('Сначала впиши репозиторий и ключ'); return; }
+  if (!syncCfg()) { toast('Спочатку впиши репозиторій і ключ'); return; }
   runSync();
 });
 $('syncOff').addEventListener('click', () => {
-  if (!confirm('Отключить синхронизацию на этом устройстве? Карточки останутся здесь.')) return;
+  if (!confirm('Вимкнути синхронізацію на цьому пристрої? Картки залишаться тут.')) return;
   localStorage.removeItem(SYNC_KEY);
   setSyncStatus('idle');
   fillSyncForm();
 });
-$('syncInd').addEventListener('click', () => $('openLibrary').click());
+$('syncInd').addEventListener('click', () => { $('openLibrary').click(); setDevOpen(true); });
 
 // Синхронизация при возвращении в приложение и при появлении интернета
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
@@ -1174,11 +1603,11 @@ function renderBackupInfo() {
   const last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0);
   const el = $('lastBackup');
   if (!last) {
-    el.textContent = 'Бэкап ещё ни разу не делался.';
+    el.textContent = 'Бекап ще жодного разу не робився.';
   } else {
     const days = Math.floor((Date.now() - last) / (24 * 3600 * 1000));
-    const when = days === 0 ? 'сегодня' : days === 1 ? 'вчера' : `${days} дн. назад`;
-    el.textContent = `Последний экспорт: ${when} (${new Date(last).toLocaleDateString('ru-RU')}).`;
+    const when = days === 0 ? 'сьогодні' : days === 1 ? 'вчора' : `${days} дн. тому`;
+    el.textContent = `Останній експорт: ${when} (${new Date(last).toLocaleDateString('uk-UA')}).`;
   }
   el.classList.toggle('warn', backupOverdue());
   updateCount();
@@ -1193,29 +1622,29 @@ let exportFile = null;
 // Шаг 1: собрать файл. (Отдельный шаг нужен, потому что iPhone разрешает
 // открыть меню «Поделиться» только сразу после нажатия кнопки.)
 $('exportBtn').addEventListener('click', async () => {
-  if (!cards.length) { toast('Пока нечего экспортировать'); return; }
+  if (!cards.length) { toast('Поки нічого експортувати'); return; }
   const btn = $('exportBtn');
   btn.disabled = true;
-  btn.textContent = 'Готовлю…';
+  btn.textContent = 'Готую…';
   try {
     const parts = ['{"app":"kadry","version":2,"exportedAt":' + JSON.stringify(new Date().toISOString()) + ',"cards":['];
     for (let i = 0; i < cards.length; i++) {
       const c = cards[i];
       const image = await blobToDataURL(c.image);
       parts.push((i ? ',' : '') + JSON.stringify({
-        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), words: c.words, sentence: c.sentence, image,
+        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, image,
       }));
     }
     parts.push(']}');
     const date = new Date().toISOString().slice(0, 10);
     exportFile = new File(parts, `kadry-backup-${date}.json`, { type: 'application/json' });
     $('saveExport').classList.remove('hidden');
-    toast(`Готово: ${cards.length} карт., ${(exportFile.size / 1048576).toFixed(1)} МБ. Нажми «Сохранить файл».`);
+    toast(`Готово: ${cards.length} карт., ${(exportFile.size / 1048576).toFixed(1)} МБ. Натисни «Зберегти файл».`);
   } catch (err) {
-    toast('Ошибка экспорта: ' + err.message);
+    toast('Помилка експорту: ' + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Экспорт';
+    btn.textContent = 'Експорт';
   }
 });
 
@@ -1226,7 +1655,7 @@ $('saveExport').addEventListener('click', () => {
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare && navigator.canShare({ files: [exportFile] })) {
     navigator.share({ files: [exportFile] })
-      .then(() => { markExported(); $('saveExport').classList.add('hidden'); toast('Бэкап сохранён'); })
+      .then(() => { markExported(); $('saveExport').classList.add('hidden'); toast('Бекап збережено'); })
       .catch(err => { if (err.name !== 'AbortError') downloadExport(); });
   } else {
     downloadExport();
@@ -1243,7 +1672,7 @@ function downloadExport() {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   markExported();
   $('saveExport').classList.add('hidden');
-  toast('Файл бэкапа скачан');
+  toast('Файл бекапу завантажено');
 }
 
 // Импорт: добавляет карточки из файла. Уже существующие (с тем же id) пропускаются.
@@ -1255,17 +1684,17 @@ $('importInput').addEventListener('change', async e => {
   try {
     data = JSON.parse(await file.text());
   } catch {
-    toast('Это не файл бэкапа (не читается как JSON)');
+    toast('Це не файл бекапу (не читається як JSON)');
     return;
   }
   if (!data || data.app !== 'kadry' || !Array.isArray(data.cards)) {
-    toast('Это не файл бэкапа приложения «Кадры»');
+    toast('Це не файл бекапу застосунку «Кадри»');
     return;
   }
   const have = new Set(cards.map(c => c.id));
   const fresh = data.cards.filter(c => c && c.id && c.image && !have.has(c.id));
-  if (!fresh.length) { toast('Все карточки из файла уже есть'); return; }
-  if (!confirm(`В файле ${data.cards.length} карт., новых: ${fresh.length}. Добавить их в словарь?`)) return;
+  if (!fresh.length) { toast('Усі картки з файлу вже є'); return; }
+  if (!confirm(`У файлі ${data.cards.length} карт., нових: ${fresh.length}. Додати їх до словника?`)) return;
 
   try {
     const now = Date.now();
@@ -1274,6 +1703,7 @@ $('importInput').addEventListener('change', async e => {
       created: c.created || now,
       updated: Math.max(c.updated || c.created || now, (tombs.get(c.id) || {}).updated + 1 || 0),
       status: c.status === 'new' ? 'new' : 'main',
+      cat: c.cat || '',
       words: c.words || '',
       sentence: c.sentence || '',
       image: dataURLToBlob(c.image),
@@ -1285,14 +1715,14 @@ $('importInput').addEventListener('change', async e => {
     deck = [];
     afterLocalChange();
     if (!current) nextCard();
-    toast(`Добавлено карточек: ${list.length}`);
+    toast(`Додано карток: ${list.length}`);
   } catch (err) {
-    toast('Ошибка импорта: ' + err.message);
+    toast('Помилка імпорту: ' + err.message);
   }
 });
 
 /* =====================================================================
-   Импорт из Telegram Desktop (папка экспорта: result.json + photos/)
+   Імпорт із Telegram Desktop (папка экспорта: result.json + photos/)
    Одно сообщение «фото + подпись» = одна карточка.
    Текст до первой пустой строки → слово, после неё → предложение.
    ===================================================================== */
@@ -1315,7 +1745,7 @@ $('tgInput').addEventListener('change', async e => {
 
   const resultFile = files.find(f => f.name === 'result.json');
   if (!resultFile) {
-    toast('В папке нет result.json. При экспорте в Telegram выбери формат «JSON».');
+    toast('У папці немає result.json. Під час експорту в Telegram обери формат «JSON».');
     return;
   }
   const base = resultFile.webkitRelativePath.slice(0, -'result.json'.length);
@@ -1325,7 +1755,7 @@ $('tgInput').addEventListener('change', async e => {
   try {
     data = JSON.parse(await resultFile.text());
   } catch {
-    toast('Не удалось прочитать result.json');
+    toast('Не вдалося прочитати result.json');
     return;
   }
   const messages = Array.isArray(data.messages) ? data.messages : [];
@@ -1357,25 +1787,25 @@ $('tgInput').addEventListener('change', async e => {
     });
   }
 
-  let report = `Найдено новых карточек: ${found.length}.`;
-  if (already) report += `\nУже есть в словаре или были удалены: ${already}.`;
-  if (noText) report += `\nФото без подписи (пропущены): ${noText}.`;
-  if (noFile) report += `\nФото не найдено в папке (пропущены): ${noFile}. Проверь, что при экспорте стояла галочка «Фотографии».`;
+  let report = `Знайдено нових карток: ${found.length}.`;
+  if (already) report += `\nУже є в словнику або були видалені: ${already}.`;
+  if (noText) report += `\nФото без підпису (пропущено): ${noText}.`;
+  if (noFile) report += `\nФото не знайдено в папці (пропущено): ${noFile}. Перевір, що під час експорту стояла галочка «Фотографії».`;
   if (!found.length) { alert(report); return; }
-  if (!confirm(report + '\n\nИмпортировать в рандомайзер?')) return;
+  if (!confirm(report + '\n\nІмпортувати в рандомайзер?')) return;
 
   try {
-    $('tgLabel').textContent = 'Импортирую…';
+    $('tgLabel').textContent = 'Імпортую…';
     await dbPutMany(found);
     found.forEach(upsertLocal);
     deck = [];
     afterLocalChange();
     if (!current) nextCard();
-    toast(`Добавлено из Telegram: ${found.length}`);
+    toast(`Додано з Telegram: ${found.length}`);
   } catch (err) {
-    toast('Ошибка импорта: ' + err.message);
+    toast('Помилка імпорту: ' + err.message);
   } finally {
-    $('tgLabel').textContent = 'Импорт из Telegram';
+    $('tgLabel').textContent = 'Імпорт із Telegram';
   }
 });
 
@@ -1394,7 +1824,7 @@ function makeIcon() {
   g.fillText('EN', 90, 72);
   g.fillStyle = '#0f0f12';
   g.font = 'bold 16px -apple-system, Segoe UI, sans-serif';
-  g.fillText('ПЕРЕВОД', 90, 132);
+  g.fillText('ПЕРЕКЛАД', 90, 132);
   $('touchIcon').href = c.toDataURL('image/png');
 }
 
@@ -1412,7 +1842,7 @@ function makeIcon() {
       else cards.push(normalize(r));
     }
   } catch (err) {
-    toast('Хранилище недоступно: ' + (err && err.message));
+    toast('Сховище недоступне: ' + (err && err.message));
   }
   updateCount();
   renderSyncInfo();
