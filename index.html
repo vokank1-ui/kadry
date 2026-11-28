@@ -13,7 +13,7 @@
 <style>
   :root {
     --bg: #0f0f12; --panel: #1c1c22; --panel2: #26262e; --line: #2c2c35;
-    --text: #f2f2f5; --muted: #9a9aa6; --accent: #ffc83d; --danger: #ff5a5a;
+    --text: #f2f2f5; --muted: #9a9aa6; --accent: #ffc83d; --danger: #ff5a5a; --ok: #5fd38d;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
@@ -25,8 +25,18 @@
 
   /* ---------- Главный экран ---------- */
   .app { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-  .top { display: flex; justify-content: space-between; align-items: center; padding: 6px 16px; color: var(--muted); font-size: 14px; }
-  .top b { color: var(--text); }
+  .top { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
+  .tabs { flex: 1; display: flex; background: var(--panel); border-radius: 12px; padding: 3px; }
+  .tabs button { flex: 1; height: 36px; border-radius: 9px; color: var(--muted); font-size: 15px; font-weight: 600; }
+  .tabs button.active { background: var(--panel2); color: var(--text); }
+  .tabs .n { font-weight: 400; opacity: .7; margin-left: 5px; }
+  .sync-ind { width: 40px; height: 40px; border-radius: 10px; background: var(--panel); font-size: 17px; color: var(--muted); }
+  .sync-ind span { display: inline-block; }
+  .sync-ind.ok { color: var(--ok); }
+  .sync-ind.err { color: var(--danger); }
+  .sync-ind.busy span { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
   .stage { flex: 1; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
   .stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
@@ -38,7 +48,12 @@
   .reveal.open { transform: none; }
   .reveal .words { font-size: 19px; font-weight: 600; color: var(--accent); white-space: pre-wrap; }
   .reveal .sentence { margin-top: 10px; white-space: pre-wrap; }
-  .reveal .edit-link { margin-top: 12px; color: var(--muted); font-size: 14px; text-decoration: underline; padding: 4px 0; }
+  .reveal .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+  .move-btn { background: var(--accent); color: #111; font-weight: 700; border-radius: 10px; padding: 8px 12px; font-size: 15px; }
+  .edit-link { color: var(--muted); font-size: 14px; text-decoration: underline; padding: 4px 0; }
+  .empty { text-align: center; padding: 24px; color: var(--muted); }
+  .empty h2 { color: var(--text); margin: 0 0 8px; font-size: 22px; }
+
   /* ---------- Полный экран ---------- */
   .float-btn { display: none; position: absolute; z-index: 3; width: 52px; height: 52px; border-radius: 50%;
     background: rgba(0,0,0,.5); color: #fff; font-size: 24px; border: 1px solid rgba(255,255,255,.25); }
@@ -55,9 +70,6 @@
     transform-origin: top left; transform: translateX(var(--W)) rotate(90deg); }
   .app.rot .fs-exit, .app.rot .fs-next { right: calc(12px + env(safe-area-inset-bottom)); }
   .app.rot .reveal { left: calc(8px + env(safe-area-inset-top)); right: calc(76px + env(safe-area-inset-bottom)); }
-
-  .empty { text-align: center; padding: 24px; color: var(--muted); }
-  .empty h2 { color: var(--text); margin: 0 0 8px; font-size: 22px; }
 
   .bar { display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .btn-main { flex: 1; height: 52px; border-radius: 14px; background: var(--accent); color: #111; font-weight: 700; font-size: 17px; }
@@ -76,39 +88,47 @@
   .sheet-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
 
   label.field { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 14px; }
-  textarea { width: 100%; font: inherit; font-size: 16px; /* 16px — чтобы iPhone не зумил */
-    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; resize: vertical; }
-  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea, input.text { width: 100%; font: inherit; font-size: 16px; /* 16px — чтобы iPhone не зумил */
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  textarea { resize: vertical; }
+  .box input.text { background: var(--bg); }
+  textarea:focus, input.text:focus { outline: none; border-color: var(--accent); }
   .pick { display: flex; align-items: center; justify-content: center; min-height: 160px; border: 2px dashed var(--line);
     border-radius: 14px; background: var(--panel); color: var(--muted); overflow: hidden; cursor: pointer; text-align: center; padding: 8px; }
   .pick img { max-width: 100%; max-height: 40vh; display: block; border-radius: 8px; }
+  .pick small { display: block; margin-top: 6px; font-size: 13px; opacity: .8; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; height: 44px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+  .seg button.active { border-color: var(--accent); color: var(--accent); }
   .btn-wide { display: block; width: 100%; height: 50px; border-radius: 14px; background: var(--panel2); margin-top: 10px; font-weight: 600; text-align: center; line-height: 50px; cursor: pointer; }
   .btn-wide.accent { background: var(--accent); color: #111; }
   .btn-wide.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); margin-top: 28px; }
+  .btn-wide.quiet { background: transparent; color: var(--muted); height: 40px; line-height: 40px; font-weight: 400; font-size: 14px; }
 
-  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .box p { margin: 0 0 4px; }
   .box .small { color: var(--muted); font-size: 14px; }
   .box .warn { color: var(--danger); }
+  .box label.field { margin-top: 10px; }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
-  .item { background: var(--panel); border-radius: 12px; overflow: hidden; text-align: left; padding: 0; }
+  .item { position: relative; background: var(--panel); border-radius: 12px; overflow: hidden; text-align: left; padding: 0; border: 3px solid transparent; }
   .item img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: #000; }
-  .item { position: relative; border: 3px solid transparent; }
+  .item div { padding: 8px 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .check { display: none; position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%;
     border: 2px solid #fff; background: rgba(0,0,0,.45); color: #111; font-weight: 800; font-size: 17px; line-height: 24px; text-align: center; padding: 0; }
   .grid.selecting .item .check { display: block; }
   .item.selected { border-color: var(--danger); }
   .item.selected img { opacity: .6; }
   .item.selected .check { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .badge { display: inline-block; background: var(--accent); color: #111; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
   .selbar { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
   .selbar button { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; }
   .sel-all { background: var(--panel2); }
   .sel-del { background: var(--danger); color: #fff; }
   .sel-del:disabled { opacity: .4; }
-  .item div { padding: 8px 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   h4 { margin: 24px 0 0; color: var(--muted); font-weight: 500; font-size: 14px; }
 
   .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -121,22 +141,30 @@
 
 <!-- ================= Главный экран ================= -->
 <div class="app">
-  <div class="top"><b>Кадры</b><span id="count"></span></div>
+  <div class="top">
+    <div class="tabs">
+      <button id="tabMain">Рандомайзер<span class="n" id="cntMain"></span></button>
+      <button id="tabNew">Новые<span class="n" id="cntNew"></span></button>
+    </div>
+    <button class="sync-ind hidden" id="syncInd" aria-label="Синхронизация"><span>✓</span></button>
+  </div>
 
   <div class="stage" id="stage">
     <img id="frame" alt="">
     <div class="hint" id="hint">Нажми на экран, чтобы увидеть перевод</div>
 
     <div class="empty hidden" id="empty">
-      <h2>Карточек пока нет</h2>
-      <p>Нажми «＋», выбери скриншот из галереи и впиши перевод.</p>
-      <p>Или загрузи бэкап через «☰ → Импорт».</p>
+      <h2 id="emptyTitle"></h2>
+      <p id="emptyText"></p>
     </div>
 
     <div class="reveal" id="reveal">
       <div class="words" id="rWords"></div>
       <div class="sentence" id="rSentence"></div>
-      <button class="edit-link" id="editCurrent">Изменить карточку</button>
+      <div class="actions">
+        <button class="move-btn hidden" id="moveBtn">✓ В рандомайзер</button>
+        <button class="edit-link" id="editCurrent">Изменить</button>
+      </div>
     </div>
 
     <button class="float-btn fs-exit" id="fsExit" aria-label="Выйти из полного экрана">✕</button>
@@ -161,7 +189,7 @@
   <div class="sheet-body">
     <label class="field">Скриншот с субтитрами</label>
     <label class="pick" id="pick">
-      <span id="pickText">📷 Выбрать из галереи</span>
+      <span id="pickText"></span>
       <img id="pickImg" class="hidden" alt="">
       <input type="file" accept="image/*" id="fileInput" class="vh">
     </label>
@@ -172,11 +200,17 @@
     <label class="field" for="edSentence">Перевод всего предложения</label>
     <textarea id="edSentence" rows="3" placeholder="Перевод фразы из субтитров"></textarea>
 
+    <label class="field">Куда положить</label>
+    <div class="seg">
+      <button type="button" id="stNew">Новые</button>
+      <button type="button" id="stMain">Рандомайзер</button>
+    </div>
+
     <button class="btn-wide danger hidden" id="edDelete">Удалить карточку</button>
   </div>
 </div>
 
-<!-- ================= Словарь: список + бэкап ================= -->
+<!-- ================= Словарь: список, синхронизация, бэкап ================= -->
 <div class="sheet" id="library">
   <div class="sheet-head">
     <button class="left" id="libSelect">Выбрать</button>
@@ -185,9 +219,25 @@
   </div>
   <div class="sheet-body">
     <div class="box">
+      <p><b>Синхронизация</b></p>
+      <p class="small" id="syncInfo"></p>
+      <label class="field" for="syncRepo">Закрытый репозиторий (логин/название)</label>
+      <input class="text" id="syncRepo" placeholder="vokank1-ui/kadry-data" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="field" for="syncToken">Ключ доступа (token)</label>
+      <input class="text" id="syncToken" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+      <div class="row">
+        <button class="btn-wide accent" id="syncSave">Сохранить</button>
+        <button class="btn-wide" id="syncNow">Синхронизировать</button>
+      </div>
+      <button class="btn-wide quiet hidden" id="syncOff">Отключить синхронизацию на этом устройстве</button>
+    </div>
+
+    <button class="btn-wide accent hidden" id="moveAllNew" style="margin:0 0 12px"></button>
+
+    <div class="box">
       <p><b>Бэкап</b></p>
       <p class="small" id="lastBackup"></p>
-      <p class="small">Делай экспорт раз в неделю и сохраняй файл в «Файлы» или iCloud.</p>
+      <p class="small">Сохраняет все карточки в один файл — его можно положить в «Файлы» или iCloud.</p>
       <div class="row">
         <button class="btn-wide accent" id="exportBtn">Экспорт</button>
         <label class="btn-wide" for="importInput">Импорт</label>
@@ -196,7 +246,7 @@
       <input type="file" id="importInput" class="vh">
     </div>
 
-    <div class="box" style="margin-top:12px">
+    <div class="box">
       <p><b>Перенос из Telegram</b></p>
       <p class="small">Только на компьютере, в Chrome или Edge. Выбери папку, которую создал Telegram Desktop при «Экспорте истории чата» (формат JSON).</p>
       <label class="btn-wide" for="tgInput" id="tgLabel">Импорт из Telegram</label>
@@ -216,8 +266,11 @@
 
 <script>
 /* =====================================================================
-   Хранилище: IndexedDB внутри браузера. На сервер ничего не уходит.
-   Карточка: { id, created, image (Blob), words, sentence }
+   Хранилище на устройстве: IndexedDB.
+   Карточка: { id, created, updated, image (Blob), words, sentence,
+               status: 'new' | 'main', img (путь картинки на GitHub), dirty (есть неотправленные изменения) }
+   Удалённая карточка («надгробие»): { id, deleted: true, updated, dirty } — нужна, чтобы удаление
+   дошло до других устройств.
    ===================================================================== */
 const DB_NAME = 'kadry-db';
 const STORE = 'cards';
@@ -243,14 +296,13 @@ function tx(mode, fn) {
   });
 }
 const dbGetAll = () => tx('readonly', s => s.getAll());
-const dbPut = card => tx('readwrite', s => s.put(card));
-const dbDelete = id => tx('readwrite', s => s.delete(id));
-const dbPutMany = list => tx('readwrite', s => { list.forEach(c => s.put(c)); });
-const dbDeleteMany = ids => tx('readwrite', s => { ids.forEach(id => s.delete(id)); });
+const dbPut = rec => tx('readwrite', s => s.put(rec));
+const dbPutMany = list => tx('readwrite', s => { list.forEach(r => s.put(r)); });
 
 /* ---------- Мелкие помощники ---------- */
 const $ = id => document.getElementById(id);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let toastTimer;
 function toast(msg) {
@@ -258,7 +310,7 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
 }
 
 function shuffle(arr) {
@@ -279,7 +331,7 @@ function prepareImage(file) {
       const MAX = 4000;
       if (Math.max(img.naturalWidth, img.naturalHeight) <= MAX) {
         URL.revokeObjectURL(url);
-        resolve(file);               // оригинал, без пересжатия
+        resolve(file);
         return;
       }
       const k = MAX / Math.max(img.naturalWidth, img.naturalHeight);
@@ -303,6 +355,10 @@ function blobToDataURL(blob) {
     r.readAsDataURL(blob);
   });
 }
+async function blobToB64(blob) {
+  const d = await blobToDataURL(blob);
+  return d.slice(d.indexOf(',') + 1);
+}
 function dataURLToBlob(dataUrl) {
   const [head, b64] = dataUrl.split(',');
   const mime = (head.match(/data:(.*?);/) || [])[1] || 'image/jpeg';
@@ -311,35 +367,98 @@ function dataURLToBlob(dataUrl) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: mime });
 }
+function extFor(blob) {
+  const t = (blob && blob.type) || '';
+  if (t.includes('png')) return 'png';
+  if (t.includes('webp')) return 'webp';
+  if (t.includes('gif')) return 'gif';
+  if (t.includes('heic')) return 'heic';
+  return 'jpg';
+}
+function mimeFor(path) {
+  const e = path.split('.').pop().toLowerCase();
+  return { png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic' }[e] || 'image/jpeg';
+}
 
 /* =====================================================================
-   Состояние и главный экран
+   Состояние
    ===================================================================== */
-let cards = [];       // все карточки (в памяти)
-let deck = [];        // перемешанная «колода» id — каждая карточка выпадет 1 раз за круг
-let current = null;   // карточка на экране
+let cards = [];               // живые карточки
+const tombs = new Map();      // удалённые карточки (надгробия) по id
+let deck = [];                // перемешанная «колода» id текущей вкладки
+let current = null;           // карточка на экране
 let frameUrl = null;
 let lastTap = 0;
+let mode = localStorage.getItem('kadry-mode') === 'new' ? 'new' : 'main';
 
+const statusOf = c => (c.status === 'new' ? 'new' : 'main');
+const recordOf = id => cards.find(c => c.id === id) || tombs.get(id);
+const pool = () => cards.filter(c => statusOf(c) === mode);
+
+function normalize(r) {
+  if (r.status !== 'new') r.status = 'main';
+  if (!r.updated) r.updated = r.created || Date.now();
+  return r;
+}
+function upsertLocal(card) {
+  const i = cards.findIndex(c => c.id === card.id);
+  if (i >= 0) cards[i] = card; else cards.push(card);
+  tombs.delete(card.id);
+}
+function removeLocal(id, tomb) {
+  cards = cards.filter(c => c.id !== id);
+  deck = deck.filter(x => x !== id);
+  if (tomb) tombs.set(id, tomb);
+}
+// Всё, что нужно сделать после любого изменения карточек на этом устройстве
+function afterLocalChange() {
+  updateCount();
+  if (libraryOpen()) renderLibrary();
+  scheduleSync();
+}
+
+/* =====================================================================
+   Главный экран
+   ===================================================================== */
 function updateCount() {
-  $('count').textContent = cards.length ? `Карточек: ${cards.length}` : '';
-  $('next').disabled = cards.length < 1;
+  const nNew = cards.filter(c => statusOf(c) === 'new').length;
+  const nMain = cards.length - nNew;
+  $('cntMain').textContent = nMain ? nMain : '';
+  $('cntNew').textContent = nNew ? nNew : '';
+  $('tabMain').classList.toggle('active', mode === 'main');
+  $('tabNew').classList.toggle('active', mode === 'new');
+  $('next').disabled = (mode === 'new' ? nNew : nMain) < 1;
   $('backupDot').classList.toggle('hidden', !backupOverdue());
 }
 
+function setMode(m) {
+  if (mode === m) return;
+  mode = m;
+  localStorage.setItem('kadry-mode', m);
+  deck = [];
+  current = null;
+  updateCount();
+  nextCard();
+}
+$('tabMain').addEventListener('click', () => setMode('main'));
+$('tabNew').addEventListener('click', () => setMode('new'));
+
 function nextCard() {
-  if (!cards.length) { showEmpty(); return; }
+  const p = pool();
+  if (!p.length) { showEmpty(); return; }
   if (!deck.length) {
-    deck = shuffle(cards.map(c => c.id));
+    deck = shuffle(p.map(c => c.id));
     // чтобы новый круг не начался с той же карточки
     if (current && deck.length > 1 && deck[deck.length - 1] === current.id) {
       [deck[0], deck[deck.length - 1]] = [deck[deck.length - 1], deck[0]];
     }
   }
-  const id = deck.pop();
-  const card = cards.find(c => c.id === id);
-  if (!card) return nextCard();
-  showCard(card);
+  while (deck.length) {
+    const id = deck.pop();
+    const card = cards.find(c => c.id === id);
+    if (card && statusOf(card) === mode) { showCard(card); return; }
+  }
+  nextCard();
 }
 
 function showCard(card) {
@@ -351,6 +470,7 @@ function showCard(card) {
   $('empty').classList.add('hidden');
   $('rWords').textContent = card.words || '';
   $('rSentence').textContent = card.sentence || '';
+  $('moveBtn').classList.toggle('hidden', statusOf(card) !== 'new');
   $('reveal').classList.remove('open');
   $('reveal').classList.remove('hidden');
   $('hint').classList.remove('hidden');
@@ -363,6 +483,16 @@ function showEmpty() {
   $('reveal').classList.remove('open');
   $('reveal').classList.add('hidden');
   $('hint').classList.add('hidden');
+  if (mode === 'new') {
+    $('emptyTitle').textContent = 'Новых карточек нет';
+    $('emptyText').textContent = 'Добавь новые через «＋» — они появятся здесь. Выученные переноси в рандомайзер.';
+  } else if (!cards.length) {
+    $('emptyTitle').textContent = 'Карточек пока нет';
+    $('emptyText').textContent = 'Нажми «＋», чтобы добавить первую, или загрузи бэкап через «☰ → Импорт».';
+  } else {
+    $('emptyTitle').textContent = 'В рандомайзере пусто';
+    $('emptyText').textContent = 'Все карточки сейчас во вкладке «Новые». Выучил слово — нажми «В рандомайзер».';
+  }
   $('empty').classList.remove('hidden');
 }
 
@@ -370,7 +500,7 @@ function showEmpty() {
 // Второе нажатие в течение 0.4 с игнорируется — так двойной тап тоже просто открывает.
 $('stage').addEventListener('click', e => {
   if (!current) return;
-  if (e.target.closest('#editCurrent') || e.target.closest('.float-btn')) return;
+  if (e.target.closest('.actions') || e.target.closest('.float-btn')) return;
   const now = Date.now();
   if (now - lastTap < 400) return;
   lastTap = now;
@@ -383,6 +513,43 @@ $('editCurrent').addEventListener('click', () => {
   setFullscreen(false);
   openEditor(current.id);
 });
+$('moveBtn').addEventListener('click', async () => {
+  if (!current) return;
+  await setStatus([current.id], 'main');
+  toast('Перенесено в рандомайзер');
+});
+
+// Перенос карточек между «Новые» и «Рандомайзер»
+async function setStatus(ids, status) {
+  const now = Date.now();
+  const list = [];
+  for (const id of ids) {
+    const c = cards.find(x => x.id === id);
+    if (!c || statusOf(c) === status) continue;
+    list.push({ ...c, status, updated: now, dirty: true });
+  }
+  if (!list.length) return 0;
+  await dbPutMany(list);
+  list.forEach(upsertLocal);
+  const currentMoved = current && list.some(c => c.id === current.id);
+  afterLocalChange();
+  if (currentMoved) { current = null; nextCard(); }
+  return list.length;
+}
+
+// Удаление (оставляем «надгробие», чтобы удаление синхронизировалось)
+async function deleteCards(ids) {
+  const now = Date.now();
+  const list = ids.map(id => {
+    const c = cards.find(x => x.id === id);
+    return { id, deleted: true, updated: now, dirty: true, img: (c && c.img) || null };
+  });
+  await dbPutMany(list);
+  list.forEach(t => removeLocal(t.id, t));
+  const currentGone = current && ids.includes(current.id);
+  afterLocalChange();
+  if (currentGone) { current = null; nextCard(); }
+}
 
 /* ---------- Полный экран ----------
    • Кнопка ⛶ — полный экран. Если телефон вертикально, кадр поворачивается на 90°:
@@ -403,7 +570,6 @@ function layout() {
 function setFullscreen(on) {
   fsMode = on;
   const el = document.documentElement;
-  // На компьютере дополнительно включаем настоящий полный экран браузера (на iPhone его нет)
   if (on && el.requestFullscreen && !document.fullscreenElement && !matchMedia('(pointer: coarse)').matches) {
     el.requestFullscreen().catch(() => {});
   }
@@ -431,9 +597,11 @@ document.addEventListener('keydown', e => {
 /* =====================================================================
    Добавление / редактирование карточки
    ===================================================================== */
+const PICK_HTML = '📷 Выбрать скриншот<small>На компьютере можно просто нажать Ctrl+V или перетащить картинку сюда</small>';
 let editingId = null;
 let pendingImage = null;
 let pickUrl = null;
+let edStatus = 'new';
 
 function setPickPreview(blob) {
   if (pickUrl) URL.revokeObjectURL(pickUrl);
@@ -442,15 +610,24 @@ function setPickPreview(blob) {
   $('pickImg').classList.toggle('hidden', !blob);
   $('pickText').classList.toggle('hidden', !!blob);
 }
+function renderSeg() {
+  $('stNew').classList.toggle('active', edStatus === 'new');
+  $('stMain').classList.toggle('active', edStatus === 'main');
+}
+$('stNew').addEventListener('click', () => { edStatus = 'new'; renderSeg(); });
+$('stMain').addEventListener('click', () => { edStatus = 'main'; renderSeg(); });
 
 function openEditor(id = null) {
   editingId = id;
   pendingImage = null;
   $('fileInput').value = '';
+  $('pickText').innerHTML = PICK_HTML;
   const card = id ? cards.find(c => c.id === id) : null;
   $('edTitle').textContent = card ? 'Изменить карточку' : 'Новая карточка';
   $('edWords').value = card ? card.words : '';
   $('edSentence').value = card ? card.sentence : '';
+  edStatus = card ? statusOf(card) : 'new';
+  renderSeg();
   $('edDelete').classList.toggle('hidden', !card);
   setPickPreview(card ? card.image : null);
   $('editor').classList.add('open');
@@ -463,13 +640,31 @@ function closeEditor() {
 $('openAdd').addEventListener('click', () => openEditor());
 $('edCancel').addEventListener('click', closeEditor);
 
-$('fileInput').addEventListener('change', async e => {
-  const file = e.target.files[0];
-  if (!file) return;
+async function handlePicked(file) {
   $('pickText').textContent = 'Обрабатываю…';
+  $('pickText').classList.remove('hidden');
   pendingImage = await prepareImage(file);
-  $('pickText').textContent = '📷 Выбрать из галереи';
+  $('pickText').innerHTML = PICK_HTML;
   setPickPreview(pendingImage);
+}
+$('fileInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) handlePicked(file);
+});
+// Ctrl+V скриншота (на компьютере)
+document.addEventListener('paste', e => {
+  if (!$('editor').classList.contains('open')) return;
+  const file = [...((e.clipboardData && e.clipboardData.files) || [])].find(f => f.type.startsWith('image/'));
+  if (!file) return;
+  e.preventDefault();
+  handlePicked(file);
+});
+// Перетаскивание картинки (на компьютере)
+$('pick').addEventListener('dragover', e => e.preventDefault());
+$('pick').addEventListener('drop', e => {
+  e.preventDefault();
+  const file = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
+  if (file) handlePicked(file);
 });
 
 $('edSave').addEventListener('click', async () => {
@@ -480,9 +675,10 @@ $('edSave').addEventListener('click', async () => {
   if (!image) { toast('Выбери скриншот'); return; }
   if (!words) { toast('Впиши слово и перевод'); return; }
 
+  const now = Date.now();
   const card = old
-    ? { ...old, image, words, sentence }
-    : { id: newId(), created: Date.now(), image, words, sentence };
+    ? { ...old, image, words, sentence, status: edStatus, updated: now, dirty: true, img: pendingImage ? null : old.img }
+    : { id: newId(), created: now, updated: now, image, words, sentence, status: edStatus, dirty: true, img: null };
 
   try {
     await dbPut(card);
@@ -490,31 +686,26 @@ $('edSave').addEventListener('click', async () => {
     toast('Не удалось сохранить: ' + err.message);
     return;
   }
-  if (old) {
-    cards[cards.indexOf(old)] = card;
-  } else {
-    cards.push(card);
+  upsertLocal(card);
+  if (!old && statusOf(card) === mode) {
     deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, card.id); // в случайное место колоды
   }
   closeEditor();
-  updateCount();
-  if (libraryOpen()) renderLibrary();
-  if (!current) nextCard();
-  else if (current.id === card.id) showCard(card);
-  toast(old ? 'Сохранено' : 'Карточка добавлена');
+  afterLocalChange();
+  if (current && current.id === card.id) {
+    if (statusOf(card) === mode) showCard(card); else { current = null; nextCard(); }
+  } else if (!current) {
+    nextCard();
+  }
+  toast(old ? 'Сохранено' : (statusOf(card) === 'new' ? 'Добавлено в «Новые»' : 'Добавлено в рандомайзер'));
 });
 
 $('edDelete').addEventListener('click', async () => {
   if (!editingId) return;
   if (!confirm('Удалить эту карточку?')) return;
   const id = editingId;
-  await dbDelete(id);
-  cards = cards.filter(c => c.id !== id);
-  deck = deck.filter(x => x !== id);
   closeEditor();
-  updateCount();
-  if (libraryOpen()) renderLibrary();
-  if (current && current.id === id) { current = null; nextCard(); }
+  await deleteCards([id]);
   toast('Удалено');
 });
 
@@ -528,7 +719,9 @@ function renderLibrary() {
   thumbUrls.forEach(u => URL.revokeObjectURL(u));
   thumbUrls = [];
   $('libTitle').textContent = `Словарь (${cards.length})`;
-  $('gridTitle').textContent = cards.length ? 'Все карточки — нажми, чтобы изменить' : 'Карточек пока нет';
+  const nNew = cards.filter(c => statusOf(c) === 'new').length;
+  $('moveAllNew').textContent = `Все новые → в рандомайзер (${nNew})`;
+  $('moveAllNew').classList.toggle('hidden', !nNew);
   const grid = $('grid');
   grid.innerHTML = '';
   [...cards].sort((a, b) => b.created - a.created).forEach(card => {
@@ -536,13 +729,19 @@ function renderLibrary() {
     thumbUrls.push(url);
     const btn = document.createElement('button');
     btn.className = 'item';
+    btn.dataset.id = card.id;
     const img = document.createElement('img');
     img.src = url; img.loading = 'lazy'; img.alt = '';
     const cap = document.createElement('div');
-    cap.textContent = (card.words || '').split('\n')[0];
+    if (statusOf(card) === 'new') {
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = 'новая';
+      cap.append(b);
+    }
+    cap.append((card.words || '').split('\n')[0]);
     const check = document.createElement('span');
     check.className = 'check';
-    btn.dataset.id = card.id;
     btn.append(img, cap, check);
     btn.addEventListener('click', () => {
       if (selectMode) toggleSelected(card.id);
@@ -550,9 +749,32 @@ function renderLibrary() {
     });
     grid.append(btn);
   });
+  // убрать из выделения карточки, которых больше нет
+  for (const id of [...selected]) if (!cards.some(c => c.id === id)) selected.delete(id);
   refreshSelection();
   renderBackupInfo();
+  renderSyncInfo();
 }
+
+$('openLibrary').addEventListener('click', () => {
+  $('saveExport').classList.add('hidden');
+  fillSyncForm();
+  renderLibrary();
+  $('library').classList.add('open');
+});
+$('libClose').addEventListener('click', () => {
+  setSelectMode(false);
+  $('library').classList.remove('open');
+  thumbUrls.forEach(u => URL.revokeObjectURL(u));
+  thumbUrls = [];
+});
+$('moveAllNew').addEventListener('click', async () => {
+  const ids = cards.filter(c => statusOf(c) === 'new').map(c => c.id);
+  if (!ids.length) return;
+  if (!confirm(`Перенести все новые карточки (${ids.length}) в рандомайзер?`)) return;
+  const n = await setStatus(ids, 'main');
+  toast(`Перенесено в рандомайзер: ${n}`);
+});
 
 /* ---------- Режим выделения: отметить несколько карточек и удалить разом ---------- */
 let selectMode = false;
@@ -595,33 +817,348 @@ $('selDelete').addEventListener('click', async () => {
   if (!ids.length) return;
   if (!confirm(`Удалить выбранные карточки: ${ids.length} шт.? Вернуть их можно будет только из бэкапа.`)) return;
   try {
-    await dbDeleteMany(ids);
+    setSelectMode(false);
+    await deleteCards(ids);
+    toast(`Удалено карточек: ${ids.length}`);
   } catch (err) {
     toast('Не удалось удалить: ' + err.message);
-    return;
   }
-  const gone = new Set(ids);
-  cards = cards.filter(c => !gone.has(c.id));
-  deck = deck.filter(id => !gone.has(id));
-  const currentGone = current && gone.has(current.id);
-  setSelectMode(false);
-  renderLibrary();
-  updateCount();
-  if (currentGone) { current = null; nextCard(); }
-  toast(`Удалено карточек: ${ids.length}`);
 });
 
-$('openLibrary').addEventListener('click', () => {
-  $('saveExport').classList.add('hidden');
-  renderLibrary();
-  $('library').classList.add('open');
+/* =====================================================================
+   Синхронизация через закрытый репозиторий GitHub
+   В репозитории: cards.json (тексты) + папка images/ (скриншоты как есть).
+   Ключ доступа хранится только на этом устройстве (localStorage).
+   ===================================================================== */
+const SYNC_KEY = 'kadry-sync';
+const LAST_SYNC_KEY = 'kadry-last-sync';
+const CHUNK = 40;                 // сколько картинок отправлять за один заход (лимиты GitHub)
+let syncState = 'idle', syncMsg = '', syncPublicWarn = false;
+let syncing = false, syncAgain = false, syncTimer = null;
+
+function syncCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem(SYNC_KEY));
+    return c && c.repo && c.token ? c : null;
+  } catch { return null; }
+}
+
+async function gh(path, { method = 'GET', body, accept } = {}) {
+  const cfg = syncCfg();
+  const headers = { Authorization: 'Bearer ' + cfg.token, Accept: accept || 'application/vnd.github+json' };
+  if (body) headers['Content-Type'] = 'application/json';
+  return fetch(`https://api.github.com/repos/${cfg.repo}${path}`, {
+    method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store',
+  });
+}
+function ghErrorText(status, detail) {
+  if (status === 401) return 'GitHub не принял ключ доступа. Проверь его (может, срок действия истёк).';
+  if (status === 404) return 'Репозиторий не найден, или у ключа нет к нему доступа.';
+  if (status === 403 || status === 429) {
+    return /rate limit|secondary/i.test(detail)
+      ? 'GitHub временно ограничил число запросов. Продолжу автоматически минут через 10.'
+      : 'У ключа не хватает прав. Нужно право «Contents: Read and write».';
+  }
+  return `Ошибка GitHub ${status}${detail ? ': ' + detail : ''}`;
+}
+async function ghCheck(res) {
+  if (res.ok) return res;
+  let detail = '';
+  try { detail = (await res.json()).message || ''; } catch {}
+  const e = new Error(ghErrorText(res.status, detail));
+  e.status = res.status;
+  throw e;
+}
+async function ghJson(path, opts) {
+  const r = await ghCheck(await gh(path, opts));
+  return r.json();
+}
+
+async function runPool(items, n, fn) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; await fn(items[k], k); }
+  });
+  await Promise.all(workers);
+}
+
+async function readRemote(branch) {
+  const ref = await ghJson(`/git/ref/heads/${branch}`);
+  const commitSha = ref.object.sha;
+  const commit = await ghJson(`/git/commits/${commitSha}`);
+  const treeSha = commit.tree.sha;
+  const tree = await ghJson(`/git/trees/${treeSha}?recursive=1`);
+  const paths = new Set(tree.tree.filter(t => t.type === 'blob').map(t => t.path));
+  let index = { version: 1, cards: {} };
+  if (paths.has('cards.json')) {
+    const r = await ghCheck(await gh(`/contents/cards.json?ref=${commitSha}`, { accept: 'application/vnd.github.raw' }));
+    index = JSON.parse(await r.text());
+    if (!index || typeof index.cards !== 'object' || !index.cards) index = { version: 1, cards: {} };
+  }
+  return { commitSha, treeSha, paths, index };
+}
+
+async function downloadImage(path, commitSha) {
+  const r = await ghCheck(await gh(`/contents/${encodeURI(path)}?ref=${commitSha}`, { accept: 'application/vnd.github.raw' }));
+  const b = await r.blob();
+  return new Blob([b], { type: mimeFor(path) });
+}
+
+// Один проход синхронизации. Возвращает 'done', 'more' (остались картинки) или 'retry' (конфликт).
+async function syncOnce() {
+  const repo = await ghJson('');
+  syncPublicWarn = !repo.private;
+  const branch = repo.default_branch || 'main';
+
+  let remote;
+  try {
+    remote = await readRemote(branch);
+  } catch (e) {
+    if (e.status === 409) { // пустой репозиторий — создаём первый файл
+      await ghJson('/contents/README.md', { method: 'PUT', body: { message: 'init', content: btoa('Kadry data. Keep this repository private.\n') } });
+      return 'retry';
+    }
+    throw e;
+  }
+  const rc = remote.index.cards || {};
+
+  // ---- 1. Забираем с GitHub то, что новее, чем на этом устройстве ----
+  const incoming = [];
+  const adopt = [];
+  for (const [id, r] of Object.entries(rc)) {
+    const l = recordOf(id);
+    const lu = l ? (l.updated || 0) : -1;
+    const ru = r.updated || 0;
+    if (l && lu > ru) continue;                                  // здесь новее — отправим ниже
+    if (l && lu === ru && !!l.deleted === !!r.deleted) {         // та же версия
+      if (!l.deleted && !l.dirty && !l.img && r.img) adopt.push({ l, img: r.img });
+      continue;
+    }
+    if (!r.deleted && !(r.img && remote.paths.has(r.img))) continue; // картинки нет на GitHub — пропускаем
+    incoming.push({ id, r, l });
+  }
+  const needsImage = x => !x.r.deleted &&
+    !(x.l && !x.l.deleted && x.l.image && x.l.img && x.l.img === x.r.img);
+  const toDownload = incoming.filter(needsImage);
+  let dl = 0;
+  await runPool(toDownload, 4, async x => {
+    x.image = await downloadImage(x.r.img, remote.commitSha);
+    dl++;
+    setSyncStatus('busy', `Загрузка карточек: ${dl} из ${toDownload.length}`);
+  });
+
+  const toStore = [];
+  let changed = false;
+  for (const x of incoming) {
+    const { id, r, l } = x;
+    if (recordOf(id) !== l) continue;                // пока шла загрузка, карточку изменили здесь
+    if (r.deleted) {
+      if (l && !l.deleted) {
+        const t = { id, deleted: true, updated: r.updated, img: r.img || null, dirty: false };
+        removeLocal(id, t); toStore.push(t); changed = true;
+      } else if (l) {
+        const t = { ...l, updated: r.updated, dirty: false };
+        tombs.set(id, t); toStore.push(t);
+      }
+      continue;
+    }
+    const image = x.image || (l && !l.deleted ? l.image : null);
+    if (!image) continue;
+    const card = {
+      id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '',
+      status: r.status === 'new' ? 'new' : 'main', img: r.img, image, dirty: false,
+    };
+    upsertLocal(card); toStore.push(card); changed = true;
+  }
+  for (const { l, img } of adopt) {
+    if (recordOf(l.id) === l) { l.img = img; toStore.push(l); }
+  }
+  if (toStore.length) await dbPutMany(toStore);
+  if (changed) refreshAfterSync();
+
+  // ---- 2. Отправляем на GitHub то, что изменилось на этом устройстве ----
+  const pushList = [];
+  for (const l of [...cards, ...tombs.values()]) {
+    const r = rc[l.id];
+    if (l.deleted) { if (l.dirty) pushList.push(l); continue; }
+    if (l.dirty || !r || (l.updated || 0) > (r.updated || 0) || !(l.img && remote.paths.has(l.img))) pushList.push(l);
+  }
+  if (!pushList.length) return 'done';
+
+  const totalUp = pushList.filter(l => !l.deleted && !(l.img && remote.paths.has(l.img))).length;
+  const newIndex = { ...rc };
+  const tree = [];
+  const pushed = [];
+  let uploads = 0, more = false;
+  const delPath = p => {
+    if (p && remote.paths.has(p) && !tree.some(t => t.path === p)) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
+  };
+
+  for (const l of pushList) {
+    const r = rc[l.id];
+    if (l.deleted) {
+      newIndex[l.id] = { id: l.id, deleted: true, updated: l.updated };
+      if (r && !r.deleted) delPath(r.img);
+      pushed.push({ rec: l });
+      continue;
+    }
+    let img = l.img;
+    if (!(img && remote.paths.has(img))) {
+      if (uploads >= CHUNK) { more = true; continue; }
+      uploads++;
+      setSyncStatus('busy', `Отправка карточек: ${uploads} из ${totalUp}`);
+      const b = await ghJson('/git/blobs', { method: 'POST', body: { content: await blobToB64(l.image), encoding: 'base64' } });
+      img = `images/${l.id}-${l.updated || l.created}.${extFor(l.image)}`;
+      tree.push({ path: img, mode: '100644', type: 'blob', sha: b.sha });
+    }
+    if (r && !r.deleted && r.img && r.img !== img) delPath(r.img);
+    newIndex[l.id] = {
+      id: l.id, created: l.created, updated: l.updated || l.created,
+      words: l.words || '', sentence: l.sentence || '', status: statusOf(l), img,
+    };
+    pushed.push({ rec: l, img });
+  }
+
+  tree.push({ path: 'cards.json', mode: '100644', type: 'blob', content: JSON.stringify({ version: 1, cards: newIndex }) });
+  const t = await ghJson('/git/trees', { method: 'POST', body: { base_tree: remote.treeSha, tree } });
+  const c = await ghJson('/git/commits', { method: 'POST', body: { message: 'sync', tree: t.sha, parents: [remote.commitSha] } });
+  try {
+    await ghJson(`/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: c.sha, force: false } });
+  } catch (e) {
+    if (e.status === 422 || e.status === 409) return 'retry'; // другое устройство успело записать раньше
+    throw e;
+  }
+
+  const store = [];
+  for (const { rec, img } of pushed) {
+    if (recordOf(rec.id) !== rec) continue;        // изменили во время отправки — отправим в следующий раз
+    rec.dirty = false;
+    if (img) rec.img = img;
+    store.push(rec);
+  }
+  if (store.length) await dbPutMany(store);
+  return more ? 'more' : 'done';
+}
+
+function scheduleSync(delay = 2000) {
+  if (!syncCfg()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(runSync, delay);
+}
+
+async function runSync() {
+  clearTimeout(syncTimer);
+  if (!syncCfg() || !db) return;
+  if (syncing) { syncAgain = true; return; }
+  if (!navigator.onLine) { setSyncStatus('error', 'Нет интернета — синхронизирую, когда появится.'); return; }
+  syncing = true;
+  setSyncStatus('busy', '');
+  try {
+    let retries = 0;
+    while (true) {
+      const res = await syncOnce();
+      if (res === 'retry') {
+        if (++retries > 3) throw new Error('Не получилось записать изменения. Попробую позже.');
+        continue;
+      }
+      if (res === 'more') {
+        retries = 0;
+        setSyncStatus('busy', 'Пауза 45 сек, чтобы не превысить лимит GitHub, потом продолжу…');
+        await sleep(45000);
+        continue;
+      }
+      break;
+    }
+    localStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+    setSyncStatus('ok');
+  } catch (e) {
+    const offline = /fetch|Load failed|NetworkError/i.test(e.message || '');
+    setSyncStatus('error', offline ? 'Нет связи с GitHub. Попробую позже.' : e.message);
+    if (e.status === 403 || e.status === 429) scheduleSync(10 * 60 * 1000);
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(500); }
+  }
+}
+
+function refreshAfterSync() {
+  updateCount();
+  if (libraryOpen()) renderLibrary();
+  const cur = current && cards.find(c => c.id === current.id);
+  if (!cur || statusOf(cur) !== mode) {
+    current = null;
+    nextCard();
+  } else if (cur !== current) {
+    if (cur.image !== current.image) showCard(cur);
+    else {
+      current = cur;
+      $('rWords').textContent = cur.words || '';
+      $('rSentence').textContent = cur.sentence || '';
+    }
+  }
+}
+
+function setSyncStatus(state, msg = '') {
+  syncState = state;
+  syncMsg = msg;
+  renderSyncInfo();
+}
+function renderSyncInfo() {
+  const cfg = syncCfg();
+  const ind = $('syncInd');
+  ind.className = 'sync-ind' + (cfg ? '' : ' hidden') +
+    (syncState === 'ok' ? ' ok' : syncState === 'error' ? ' err' : syncState === 'busy' ? ' busy' : '');
+  ind.firstChild.textContent = syncState === 'busy' ? '⟳' : syncState === 'error' ? '⚠' : '✓';
+  let text;
+  if (!cfg) text = 'Выключена: карточки хранятся только на этом устройстве.';
+  else if (syncState === 'busy') text = 'Синхронизация… ' + syncMsg;
+  else if (syncState === 'error') text = '⚠ ' + syncMsg;
+  else {
+    const t = Number(localStorage.getItem(LAST_SYNC_KEY) || 0);
+    text = t
+      ? `✓ Синхронизировано в ${new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+      : 'Подключено, жду первой синхронизации.';
+  }
+  if (cfg && syncPublicWarn) text += ' ⚠ Репозиторий ОТКРЫТЫЙ — сделай его Private в настройках GitHub!';
+  $('syncInfo').textContent = text;
+  $('syncInfo').classList.toggle('warn', !!cfg && (syncState === 'error' || syncPublicWarn));
+}
+function fillSyncForm() {
+  const c = syncCfg();
+  $('syncRepo').value = c ? c.repo : '';
+  $('syncToken').value = '';
+  $('syncToken').placeholder = c ? 'ключ сохранён (можно оставить пустым)' : 'github_pat_…';
+  $('syncOff').classList.toggle('hidden', !c);
+  renderSyncInfo();
+}
+
+$('syncSave').addEventListener('click', () => {
+  const repo = $('syncRepo').value.trim()
+    .replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+  const old = syncCfg() || {};
+  const token = $('syncToken').value.trim() || old.token;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('Впиши репозиторий в виде логин/название'); return; }
+  if (!token) { toast('Вставь ключ доступа'); return; }
+  localStorage.setItem(SYNC_KEY, JSON.stringify({ repo, token }));
+  fillSyncForm();
+  toast('Сохранено, синхронизирую…');
+  runSync();
 });
-$('libClose').addEventListener('click', () => {
-  setSelectMode(false);
-  $('library').classList.remove('open');
-  thumbUrls.forEach(u => URL.revokeObjectURL(u));
-  thumbUrls = [];
+$('syncNow').addEventListener('click', () => {
+  if (!syncCfg()) { toast('Сначала впиши репозиторий и ключ'); return; }
+  runSync();
 });
+$('syncOff').addEventListener('click', () => {
+  if (!confirm('Отключить синхронизацию на этом устройстве? Карточки останутся здесь.')) return;
+  localStorage.removeItem(SYNC_KEY);
+  setSyncStatus('idle');
+  fillSyncForm();
+});
+$('syncInd').addEventListener('click', () => $('openLibrary').click());
+
+// Синхронизация при возвращении в приложение и при появлении интернета
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
+window.addEventListener('online', () => scheduleSync(300));
 
 /* =====================================================================
    Бэкап: экспорт и импорт (JSON с картинками внутри)
@@ -629,7 +1166,7 @@ $('libClose').addEventListener('click', () => {
 const LAST_EXPORT_KEY = 'kadry-last-export';
 
 function backupOverdue() {
-  if (!cards.length) return false;
+  if (!cards.length || syncCfg()) return false; // с синхронизацией копия и так лежит на GitHub
   const last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0);
   return Date.now() - last > 7 * 24 * 3600 * 1000;
 }
@@ -661,16 +1198,17 @@ $('exportBtn').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = 'Готовлю…';
   try {
-    const parts = ['{"app":"kadry","version":1,"exportedAt":' + JSON.stringify(new Date().toISOString()) + ',"cards":['];
+    const parts = ['{"app":"kadry","version":2,"exportedAt":' + JSON.stringify(new Date().toISOString()) + ',"cards":['];
     for (let i = 0; i < cards.length; i++) {
       const c = cards[i];
       const image = await blobToDataURL(c.image);
-      parts.push((i ? ',' : '') + JSON.stringify({ id: c.id, created: c.created, words: c.words, sentence: c.sentence, image }));
+      parts.push((i ? ',' : '') + JSON.stringify({
+        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), words: c.words, sentence: c.sentence, image,
+      }));
     }
     parts.push(']}');
     const date = new Date().toISOString().slice(0, 10);
-    const name = `kadry-backup-${date}.json`;
-    exportFile = new File(parts, name, { type: 'application/json' });
+    exportFile = new File(parts, `kadry-backup-${date}.json`, { type: 'application/json' });
     $('saveExport').classList.remove('hidden');
     toast(`Готово: ${cards.length} карт., ${(exportFile.size / 1048576).toFixed(1)} МБ. Нажми «Сохранить файл».`);
   } catch (err) {
@@ -730,18 +1268,22 @@ $('importInput').addEventListener('change', async e => {
   if (!confirm(`В файле ${data.cards.length} карт., новых: ${fresh.length}. Добавить их в словарь?`)) return;
 
   try {
+    const now = Date.now();
     const list = fresh.map(c => ({
       id: c.id,
-      created: c.created || Date.now(),
+      created: c.created || now,
+      updated: Math.max(c.updated || c.created || now, (tombs.get(c.id) || {}).updated + 1 || 0),
+      status: c.status === 'new' ? 'new' : 'main',
       words: c.words || '',
       sentence: c.sentence || '',
       image: dataURLToBlob(c.image),
+      img: null,
+      dirty: true,
     }));
     await dbPutMany(list);
-    cards.push(...list);
+    list.forEach(upsertLocal);
     deck = [];
-    updateCount();
-    renderLibrary();
+    afterLocalChange();
     if (!current) nextCard();
     toast(`Добавлено карточек: ${list.length}`);
   } catch (err) {
@@ -776,7 +1318,6 @@ $('tgInput').addEventListener('change', async e => {
     toast('В папке нет result.json. При экспорте в Telegram выбери формат «JSON».');
     return;
   }
-  // Папка, в которой лежит result.json — от неё считаются пути к фото
   const base = resultFile.webkitRelativePath.slice(0, -'result.json'.length);
   const byPath = new Map(files.map(f => [f.webkitRelativePath, f]));
 
@@ -789,44 +1330,46 @@ $('tgInput').addEventListener('change', async e => {
   }
   const messages = Array.isArray(data.messages) ? data.messages : [];
   const chatId = data.id || 'chat';
-  const have = new Set(cards.map(c => c.id));
+  const have = new Set([...cards.map(c => c.id), ...tombs.keys()]); // удалённые тоже не возвращаем
 
   const found = [];
   let noText = 0, noFile = 0, already = 0;
   for (const m of messages) {
     if (m.type !== 'message') continue;
     const path = tgPhotoPath(m);
-    if (!path) continue;                       // сообщение без фото — пропускаем молча
+    if (!path) continue;
     const text = tgText(m).replace(/\r/g, '').trim();
     if (!text) { noText++; continue; }
     const file = byPath.get(base + path);
-    if (!file) { noFile++; continue; }         // фото не скачано при экспорте
+    if (!file) { noFile++; continue; }
     const id = `tg-${chatId}-${m.id}`;
     if (have.has(id)) { already++; continue; }
     const parts = text.split(/\n\s*\n/);
+    const created = m.date_unixtime ? Number(m.date_unixtime) * 1000 : Date.parse(m.date) || Date.now();
     found.push({
-      id,
-      created: m.date_unixtime ? Number(m.date_unixtime) * 1000 : Date.parse(m.date) || Date.now(),
+      id, created, updated: created,
       words: parts[0].trim(),
       sentence: parts.slice(1).join('\n\n').trim(),
-      image: file,                             // фото из Telegram кладём как есть, без пересжатия
+      status: 'main',
+      image: file,
+      img: null,
+      dirty: true,
     });
   }
 
   let report = `Найдено новых карточек: ${found.length}.`;
-  if (already) report += `\nУже есть в словаре: ${already}.`;
+  if (already) report += `\nУже есть в словаре или были удалены: ${already}.`;
   if (noText) report += `\nФото без подписи (пропущены): ${noText}.`;
   if (noFile) report += `\nФото не найдено в папке (пропущены): ${noFile}. Проверь, что при экспорте стояла галочка «Фотографии».`;
   if (!found.length) { alert(report); return; }
-  if (!confirm(report + '\n\nИмпортировать?')) return;
+  if (!confirm(report + '\n\nИмпортировать в рандомайзер?')) return;
 
   try {
     $('tgLabel').textContent = 'Импортирую…';
     await dbPutMany(found);
-    cards.push(...found);
+    found.forEach(upsertLocal);
     deck = [];
-    updateCount();
-    renderLibrary();
+    afterLocalChange();
     if (!current) nextCard();
     toast(`Добавлено из Telegram: ${found.length}`);
   } catch (err) {
@@ -861,16 +1404,20 @@ function makeIcon() {
 (async function start() {
   makeIcon();
   layout();
-  // Просим браузер не удалять наши данные при нехватке места (не везде срабатывает, но не мешает).
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   try {
     db = await openDB();
-    cards = await dbGetAll();
+    for (const r of await dbGetAll()) {
+      if (r.deleted) tombs.set(r.id, r);
+      else cards.push(normalize(r));
+    }
   } catch (err) {
     toast('Хранилище недоступно: ' + (err && err.message));
   }
   updateCount();
+  renderSyncInfo();
   nextCard();
+  runSync();
 })();
 </script>
 </body>
