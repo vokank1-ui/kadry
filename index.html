@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Кадры">
+<meta name="theme-color" content="#0f0f12">
+<title>Кадры — словарь из сериалов</title>
+<link rel="apple-touch-icon" id="touchIcon" href="">
+<style>
+  :root {
+    --bg: #0f0f12; --panel: #1c1c22; --panel2: #26262e; --line: #2c2c35;
+    --text: #f2f2f5; --muted: #9a9aa6; --accent: #ffc83d; --danger: #ff5a5a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { overflow: hidden; touch-action: manipulation; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+  .hidden { display: none !important; }
+  .vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+
+  /* ---------- Главный экран ---------- */
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 6px 16px; color: var(--muted); font-size: 14px; }
+  .top b { color: var(--text); }
+  .stage { flex: 1; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+  .stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; }
+  .hint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
+  .reveal { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 62%; overflow: auto;
+    background: rgba(28,28,34,.95); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px;
+    transform: translateY(calc(100% + 24px)); transition: transform .22s ease; }
+  .reveal.open { transform: none; }
+  .reveal .words { font-size: 19px; font-weight: 600; color: var(--accent); white-space: pre-wrap; }
+  .reveal .sentence { margin-top: 10px; white-space: pre-wrap; }
+  .reveal .edit-link { margin-top: 12px; color: var(--muted); font-size: 14px; text-decoration: underline; padding: 4px 0; }
+  /* ---------- Полный экран ---------- */
+  .float-btn { display: none; position: absolute; z-index: 3; width: 52px; height: 52px; border-radius: 50%;
+    background: rgba(0,0,0,.5); color: #fff; font-size: 24px; border: 1px solid rgba(255,255,255,.25); }
+  .fs-exit { top: 12px; right: calc(12px + env(safe-area-inset-right)); }
+  .fs-next { bottom: 12px; right: calc(12px + env(safe-area-inset-right)); }
+  .app.full { padding: 0; background: #000; }
+  .app.full .top, .app.full .bar, .app.full .hint { display: none !important; }
+  .app.full .stage { background: #000; }
+  .app.full .float-btn { display: block; }
+  .app.full:not(.fs) .fs-exit { display: none; }
+  .app.full .reveal { left: calc(8px + env(safe-area-inset-left)); right: calc(76px + env(safe-area-inset-right)); }
+  /* Телефон держат вертикально, а кадр 16:9 — поворачиваем картинку на 90°, чтобы она заняла весь экран */
+  .app.rot .stage { position: fixed; top: 0; left: 0; width: var(--H); height: var(--W);
+    transform-origin: top left; transform: translateX(var(--W)) rotate(90deg); }
+  .app.rot .fs-exit, .app.rot .fs-next { right: calc(12px + env(safe-area-inset-bottom)); }
+  .app.rot .reveal { left: calc(8px + env(safe-area-inset-top)); right: calc(76px + env(safe-area-inset-bottom)); }
+
+  .empty { text-align: center; padding: 24px; color: var(--muted); }
+  .empty h2 { color: var(--text); margin: 0 0 8px; font-size: 22px; }
+
+  .bar { display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .btn-main { flex: 1; height: 52px; border-radius: 14px; background: var(--accent); color: #111; font-weight: 700; font-size: 17px; }
+  .btn-main:disabled { opacity: .4; }
+  .btn-icon { position: relative; width: 56px; height: 52px; border-radius: 14px; background: var(--panel); font-size: 24px; }
+  .dot { position: absolute; top: 8px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+
+  /* ---------- Листы (добавление, словарь) ---------- */
+  .sheet { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: none; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  .sheet.open { display: flex; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .sheet-head h3 { margin: 0; font-size: 17px; }
+  .sheet-head button { padding: 8px 6px; color: var(--accent); min-width: 80px; }
+  .sheet-head button.left { text-align: left; color: var(--muted); }
+  .sheet-head button.right { text-align: right; font-weight: 700; }
+  .sheet-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
+
+  label.field { display: block; margin: 16px 0 6px; color: var(--muted); font-size: 14px; }
+  textarea { width: 100%; font: inherit; font-size: 16px; /* 16px — чтобы iPhone не зумил */
+    color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; resize: vertical; }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .pick { display: flex; align-items: center; justify-content: center; min-height: 160px; border: 2px dashed var(--line);
+    border-radius: 14px; background: var(--panel); color: var(--muted); overflow: hidden; cursor: pointer; text-align: center; padding: 8px; }
+  .pick img { max-width: 100%; max-height: 40vh; display: block; border-radius: 8px; }
+  .btn-wide { display: block; width: 100%; height: 50px; border-radius: 14px; background: var(--panel2); margin-top: 10px; font-weight: 600; text-align: center; line-height: 50px; cursor: pointer; }
+  .btn-wide.accent { background: var(--accent); color: #111; }
+  .btn-wide.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); margin-top: 28px; }
+
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .box p { margin: 0 0 4px; }
+  .box .small { color: var(--muted); font-size: 14px; }
+  .box .warn { color: var(--danger); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
+  .item { background: var(--panel); border-radius: 12px; overflow: hidden; text-align: left; padding: 0; }
+  .item img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: #000; }
+  .item { position: relative; border: 3px solid transparent; }
+  .item .check { display: none; position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid #fff; background: rgba(0,0,0,.45); color: #111; font-weight: 800; font-size: 17px; line-height: 24px; text-align: center; padding: 0; }
+  .grid.selecting .item .check { display: block; }
+  .item.selected { border-color: var(--danger); }
+  .item.selected img { opacity: .6; }
+  .item.selected .check { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .selbar { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .selbar button { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; }
+  .sel-all { background: var(--panel2); }
+  .sel-del { background: var(--danger); color: #fff; }
+  .sel-del:disabled { opacity: .4; }
+  .item div { padding: 8px 10px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h4 { margin: 24px 0 0; color: var(--muted); font-weight: 500; font-size: 14px; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #333; color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 50; font-size: 15px;
+    max-width: 90vw; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- ================= Главный экран ================= -->
+<div class="app">
+  <div class="top"><b>Кадры</b><span id="count"></span></div>
+
+  <div class="stage" id="stage">
+    <img id="frame" alt="">
+    <div class="hint" id="hint">Нажми на экран, чтобы увидеть перевод</div>
+
+    <div class="empty hidden" id="empty">
+      <h2>Карточек пока нет</h2>
+      <p>Нажми «＋», выбери скриншот из галереи и впиши перевод.</p>
+      <p>Или загрузи бэкап через «☰ → Импорт».</p>
+    </div>
+
+    <div class="reveal" id="reveal">
+      <div class="words" id="rWords"></div>
+      <div class="sentence" id="rSentence"></div>
+      <button class="edit-link" id="editCurrent">Изменить карточку</button>
+    </div>
+
+    <button class="float-btn fs-exit" id="fsExit" aria-label="Выйти из полного экрана">✕</button>
+    <button class="float-btn fs-next" id="fsNext" aria-label="Следующий">→</button>
+  </div>
+
+  <div class="bar">
+    <button class="btn-icon" id="openLibrary" aria-label="Словарь">☰<span class="dot hidden" id="backupDot"></span></button>
+    <button class="btn-main" id="next">Следующий →</button>
+    <button class="btn-icon" id="fsBtn" aria-label="Во весь экран">⛶</button>
+    <button class="btn-icon" id="openAdd" aria-label="Добавить">＋</button>
+  </div>
+</div>
+
+<!-- ================= Добавление / редактирование ================= -->
+<div class="sheet" id="editor">
+  <div class="sheet-head">
+    <button class="left" id="edCancel">Отмена</button>
+    <h3 id="edTitle">Новая карточка</h3>
+    <button class="right" id="edSave">Сохранить</button>
+  </div>
+  <div class="sheet-body">
+    <label class="field">Скриншот с субтитрами</label>
+    <label class="pick" id="pick">
+      <span id="pickText">📷 Выбрать из галереи</span>
+      <img id="pickImg" class="hidden" alt="">
+      <input type="file" accept="image/*" id="fileInput" class="vh">
+    </label>
+
+    <label class="field" for="edWords">Слова и перевод</label>
+    <textarea id="edWords" rows="4" placeholder="lot — группа, шайка&#10;last — продержаться, протянуть"></textarea>
+
+    <label class="field" for="edSentence">Перевод всего предложения</label>
+    <textarea id="edSentence" rows="3" placeholder="Перевод фразы из субтитров"></textarea>
+
+    <button class="btn-wide danger hidden" id="edDelete">Удалить карточку</button>
+  </div>
+</div>
+
+<!-- ================= Словарь: список + бэкап ================= -->
+<div class="sheet" id="library">
+  <div class="sheet-head">
+    <button class="left" id="libSelect">Выбрать</button>
+    <h3 id="libTitle">Словарь</h3>
+    <button class="right" id="libClose">Готово</button>
+  </div>
+  <div class="sheet-body">
+    <div class="box">
+      <p><b>Бэкап</b></p>
+      <p class="small" id="lastBackup"></p>
+      <p class="small">Делай экспорт раз в неделю и сохраняй файл в «Файлы» или iCloud.</p>
+      <div class="row">
+        <button class="btn-wide accent" id="exportBtn">Экспорт</button>
+        <label class="btn-wide" for="importInput">Импорт</label>
+      </div>
+      <button class="btn-wide accent hidden" id="saveExport">💾 Сохранить файл бэкапа</button>
+      <input type="file" id="importInput" class="vh">
+    </div>
+
+    <div class="box" style="margin-top:12px">
+      <p><b>Перенос из Telegram</b></p>
+      <p class="small">Только на компьютере, в Chrome или Edge. Выбери папку, которую создал Telegram Desktop при «Экспорте истории чата» (формат JSON).</p>
+      <label class="btn-wide" for="tgInput" id="tgLabel">Импорт из Telegram</label>
+      <input type="file" id="tgInput" class="vh" webkitdirectory multiple>
+    </div>
+
+    <h4 id="gridTitle"></h4>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="selbar hidden" id="selBar">
+    <button class="sel-all" id="selAll">Выбрать все</button>
+    <button class="sel-del" id="selDelete" disabled>Удалить (0)</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   Хранилище: IndexedDB внутри браузера. На сервер ничего не уходит.
+   Карточка: { id, created, image (Blob), words, sentence }
+   ===================================================================== */
+const DB_NAME = 'kadry-db';
+const STORE = 'cards';
+let db;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function tx(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(STORE, mode);
+    const r = fn(t.objectStore(STORE));
+    let result;
+    if (r) r.onsuccess = () => { result = r.result; };
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+const dbGetAll = () => tx('readonly', s => s.getAll());
+const dbPut = card => tx('readwrite', s => s.put(card));
+const dbDelete = id => tx('readwrite', s => s.delete(id));
+const dbPutMany = list => tx('readwrite', s => { list.forEach(c => s.put(c)); });
+const dbDeleteMany = ids => tx('readwrite', s => { ids.forEach(id => s.delete(id)); });
+
+/* ---------- Мелкие помощники ---------- */
+const $ = id => document.getElementById(id);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+let toastTimer;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Скриншот сохраняется как есть, без потери качества.
+// Уменьшаются только гигантские фото больше 4000px (обычные скриншоты такими не бывают).
+function prepareImage(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 4000;
+      if (Math.max(img.naturalWidth, img.naturalHeight) <= MAX) {
+        URL.revokeObjectURL(url);
+        resolve(file);               // оригинал, без пересжатия
+        return;
+      }
+      const k = MAX / Math.max(img.naturalWidth, img.naturalHeight);
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => resolve(b || file), 'image/jpeg', 0.93);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+function dataURLToBlob(dataUrl) {
+  const [head, b64] = dataUrl.split(',');
+  const mime = (head.match(/data:(.*?);/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+/* =====================================================================
+   Состояние и главный экран
+   ===================================================================== */
+let cards = [];       // все карточки (в памяти)
+let deck = [];        // перемешанная «колода» id — каждая карточка выпадет 1 раз за круг
+let current = null;   // карточка на экране
+let frameUrl = null;
+let lastTap = 0;
+
+function updateCount() {
+  $('count').textContent = cards.length ? `Карточек: ${cards.length}` : '';
+  $('next').disabled = cards.length < 1;
+  $('backupDot').classList.toggle('hidden', !backupOverdue());
+}
+
+function nextCard() {
+  if (!cards.length) { showEmpty(); return; }
+  if (!deck.length) {
+    deck = shuffle(cards.map(c => c.id));
+    // чтобы новый круг не начался с той же карточки
+    if (current && deck.length > 1 && deck[deck.length - 1] === current.id) {
+      [deck[0], deck[deck.length - 1]] = [deck[deck.length - 1], deck[0]];
+    }
+  }
+  const id = deck.pop();
+  const card = cards.find(c => c.id === id);
+  if (!card) return nextCard();
+  showCard(card);
+}
+
+function showCard(card) {
+  current = card;
+  if (frameUrl) URL.revokeObjectURL(frameUrl);
+  frameUrl = URL.createObjectURL(card.image);
+  $('frame').src = frameUrl;
+  $('frame').classList.remove('hidden');
+  $('empty').classList.add('hidden');
+  $('rWords').textContent = card.words || '';
+  $('rSentence').textContent = card.sentence || '';
+  $('reveal').classList.remove('open');
+  $('reveal').classList.remove('hidden');
+  $('hint').classList.remove('hidden');
+}
+
+function showEmpty() {
+  current = null;
+  $('frame').classList.add('hidden');
+  $('frame').removeAttribute('src');
+  $('reveal').classList.remove('open');
+  $('reveal').classList.add('hidden');
+  $('hint').classList.add('hidden');
+  $('empty').classList.remove('hidden');
+}
+
+// Нажатие на кадр: открыть / закрыть перевод.
+// Второе нажатие в течение 0.4 с игнорируется — так двойной тап тоже просто открывает.
+$('stage').addEventListener('click', e => {
+  if (!current) return;
+  if (e.target.closest('#editCurrent') || e.target.closest('.float-btn')) return;
+  const now = Date.now();
+  if (now - lastTap < 400) return;
+  lastTap = now;
+  $('reveal').classList.toggle('open');
+  $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
+});
+$('next').addEventListener('click', nextCard);
+$('editCurrent').addEventListener('click', () => {
+  if (!current) return;
+  setFullscreen(false);
+  openEditor(current.id);
+});
+
+/* ---------- Полный экран ----------
+   • Кнопка ⛶ — полный экран. Если телефон вертикально, кадр поворачивается на 90°:
+     поверни телефон боком, и кадр 16:9 займёт весь экран.
+   • Если повернуть телефон горизонтально, полный экран включается сам. */
+let fsMode = false;
+
+function layout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  document.documentElement.style.setProperty('--W', w + 'px');
+  document.documentElement.style.setProperty('--H', h + 'px');
+  const phoneLandscape = w > h && h <= 500;
+  const app = document.querySelector('.app');
+  app.classList.toggle('fs', fsMode);
+  app.classList.toggle('full', fsMode || phoneLandscape);
+  app.classList.toggle('rot', fsMode && h > w);
+}
+function setFullscreen(on) {
+  fsMode = on;
+  const el = document.documentElement;
+  // На компьютере дополнительно включаем настоящий полный экран браузера (на iPhone его нет)
+  if (on && el.requestFullscreen && !document.fullscreenElement && !matchMedia('(pointer: coarse)').matches) {
+    el.requestFullscreen().catch(() => {});
+  }
+  if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  layout();
+}
+$('fsBtn').addEventListener('click', () => { if (current) setFullscreen(true); });
+$('fsExit').addEventListener('click', () => setFullscreen(false));
+$('fsNext').addEventListener('click', nextCard);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsMode) setFullscreen(false); });
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+
+// На компьютере: стрелка вправо — следующий, пробел — показать/скрыть перевод
+document.addEventListener('keydown', e => {
+  if (document.querySelector('.sheet.open') || !current) return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); nextCard(); }
+  if (e.key === ' ') {
+    e.preventDefault();
+    $('reveal').classList.toggle('open');
+    $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
+  }
+});
+
+/* =====================================================================
+   Добавление / редактирование карточки
+   ===================================================================== */
+let editingId = null;
+let pendingImage = null;
+let pickUrl = null;
+
+function setPickPreview(blob) {
+  if (pickUrl) URL.revokeObjectURL(pickUrl);
+  pickUrl = blob ? URL.createObjectURL(blob) : null;
+  $('pickImg').src = pickUrl || '';
+  $('pickImg').classList.toggle('hidden', !blob);
+  $('pickText').classList.toggle('hidden', !!blob);
+}
+
+function openEditor(id = null) {
+  editingId = id;
+  pendingImage = null;
+  $('fileInput').value = '';
+  const card = id ? cards.find(c => c.id === id) : null;
+  $('edTitle').textContent = card ? 'Изменить карточку' : 'Новая карточка';
+  $('edWords').value = card ? card.words : '';
+  $('edSentence').value = card ? card.sentence : '';
+  $('edDelete').classList.toggle('hidden', !card);
+  setPickPreview(card ? card.image : null);
+  $('editor').classList.add('open');
+}
+function closeEditor() {
+  $('editor').classList.remove('open');
+  setPickPreview(null);
+}
+
+$('openAdd').addEventListener('click', () => openEditor());
+$('edCancel').addEventListener('click', closeEditor);
+
+$('fileInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('pickText').textContent = 'Обрабатываю…';
+  pendingImage = await prepareImage(file);
+  $('pickText').textContent = '📷 Выбрать из галереи';
+  setPickPreview(pendingImage);
+});
+
+$('edSave').addEventListener('click', async () => {
+  const words = $('edWords').value.trim();
+  const sentence = $('edSentence').value.trim();
+  const old = editingId ? cards.find(c => c.id === editingId) : null;
+  const image = pendingImage || (old && old.image);
+  if (!image) { toast('Выбери скриншот'); return; }
+  if (!words) { toast('Впиши слово и перевод'); return; }
+
+  const card = old
+    ? { ...old, image, words, sentence }
+    : { id: newId(), created: Date.now(), image, words, sentence };
+
+  try {
+    await dbPut(card);
+  } catch (err) {
+    toast('Не удалось сохранить: ' + err.message);
+    return;
+  }
+  if (old) {
+    cards[cards.indexOf(old)] = card;
+  } else {
+    cards.push(card);
+    deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, card.id); // в случайное место колоды
+  }
+  closeEditor();
+  updateCount();
+  if (libraryOpen()) renderLibrary();
+  if (!current) nextCard();
+  else if (current.id === card.id) showCard(card);
+  toast(old ? 'Сохранено' : 'Карточка добавлена');
+});
+
+$('edDelete').addEventListener('click', async () => {
+  if (!editingId) return;
+  if (!confirm('Удалить эту карточку?')) return;
+  const id = editingId;
+  await dbDelete(id);
+  cards = cards.filter(c => c.id !== id);
+  deck = deck.filter(x => x !== id);
+  closeEditor();
+  updateCount();
+  if (libraryOpen()) renderLibrary();
+  if (current && current.id === id) { current = null; nextCard(); }
+  toast('Удалено');
+});
+
+/* =====================================================================
+   Словарь: список всех карточек
+   ===================================================================== */
+let thumbUrls = [];
+const libraryOpen = () => $('library').classList.contains('open');
+
+function renderLibrary() {
+  thumbUrls.forEach(u => URL.revokeObjectURL(u));
+  thumbUrls = [];
+  $('libTitle').textContent = `Словарь (${cards.length})`;
+  $('gridTitle').textContent = cards.length ? 'Все карточки — нажми, чтобы изменить' : 'Карточек пока нет';
+  const grid = $('grid');
+  grid.innerHTML = '';
+  [...cards].sort((a, b) => b.created - a.created).forEach(card => {
+    const url = URL.createObjectURL(card.image);
+    thumbUrls.push(url);
+    const btn = document.createElement('button');
+    btn.className = 'item';
+    const img = document.createElement('img');
+    img.src = url; img.loading = 'lazy'; img.alt = '';
+    const cap = document.createElement('div');
+    cap.textContent = (card.words || '').split('\n')[0];
+    const check = document.createElement('span');
+    check.className = 'check';
+    btn.dataset.id = card.id;
+    btn.append(img, cap, check);
+    btn.addEventListener('click', () => {
+      if (selectMode) toggleSelected(card.id);
+      else openEditor(card.id);
+    });
+    grid.append(btn);
+  });
+  refreshSelection();
+  renderBackupInfo();
+}
+
+/* ---------- Режим выделения: отметить несколько карточек и удалить разом ---------- */
+let selectMode = false;
+const selected = new Set();
+
+function setSelectMode(on) {
+  selectMode = on;
+  selected.clear();
+  $('libSelect').textContent = on ? 'Отмена' : 'Выбрать';
+  $('selBar').classList.toggle('hidden', !on);
+  refreshSelection();
+}
+function toggleSelected(id) {
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  refreshSelection();
+}
+function refreshSelection() {
+  $('grid').classList.toggle('selecting', selectMode);
+  for (const el of $('grid').children) {
+    const on = selected.has(el.dataset.id);
+    el.classList.toggle('selected', on);
+    el.querySelector('.check').textContent = on ? '✓' : '';
+  }
+  $('selDelete').textContent = `Удалить (${selected.size})`;
+  $('selDelete').disabled = selected.size === 0;
+  $('selAll').textContent = selected.size && selected.size === cards.length ? 'Снять все' : 'Выбрать все';
+  $('gridTitle').textContent = selectMode
+    ? 'Нажимай на карточки, которые хочешь удалить'
+    : (cards.length ? 'Все карточки — нажми, чтобы изменить' : 'Карточек пока нет');
+}
+
+$('libSelect').addEventListener('click', () => setSelectMode(!selectMode));
+$('selAll').addEventListener('click', () => {
+  if (selected.size === cards.length) selected.clear();
+  else cards.forEach(c => selected.add(c.id));
+  refreshSelection();
+});
+$('selDelete').addEventListener('click', async () => {
+  const ids = [...selected];
+  if (!ids.length) return;
+  if (!confirm(`Удалить выбранные карточки: ${ids.length} шт.? Вернуть их можно будет только из бэкапа.`)) return;
+  try {
+    await dbDeleteMany(ids);
+  } catch (err) {
+    toast('Не удалось удалить: ' + err.message);
+    return;
+  }
+  const gone = new Set(ids);
+  cards = cards.filter(c => !gone.has(c.id));
+  deck = deck.filter(id => !gone.has(id));
+  const currentGone = current && gone.has(current.id);
+  setSelectMode(false);
+  renderLibrary();
+  updateCount();
+  if (currentGone) { current = null; nextCard(); }
+  toast(`Удалено карточек: ${ids.length}`);
+});
+
+$('openLibrary').addEventListener('click', () => {
+  $('saveExport').classList.add('hidden');
+  renderLibrary();
+  $('library').classList.add('open');
+});
+$('libClose').addEventListener('click', () => {
+  setSelectMode(false);
+  $('library').classList.remove('open');
+  thumbUrls.forEach(u => URL.revokeObjectURL(u));
+  thumbUrls = [];
+});
+
+/* =====================================================================
+   Бэкап: экспорт и импорт (JSON с картинками внутри)
+   ===================================================================== */
+const LAST_EXPORT_KEY = 'kadry-last-export';
+
+function backupOverdue() {
+  if (!cards.length) return false;
+  const last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0);
+  return Date.now() - last > 7 * 24 * 3600 * 1000;
+}
+function renderBackupInfo() {
+  const last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0);
+  const el = $('lastBackup');
+  if (!last) {
+    el.textContent = 'Бэкап ещё ни разу не делался.';
+  } else {
+    const days = Math.floor((Date.now() - last) / (24 * 3600 * 1000));
+    const when = days === 0 ? 'сегодня' : days === 1 ? 'вчера' : `${days} дн. назад`;
+    el.textContent = `Последний экспорт: ${when} (${new Date(last).toLocaleDateString('ru-RU')}).`;
+  }
+  el.classList.toggle('warn', backupOverdue());
+  updateCount();
+}
+function markExported() {
+  localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+  renderBackupInfo();
+}
+
+let exportFile = null;
+
+// Шаг 1: собрать файл. (Отдельный шаг нужен, потому что iPhone разрешает
+// открыть меню «Поделиться» только сразу после нажатия кнопки.)
+$('exportBtn').addEventListener('click', async () => {
+  if (!cards.length) { toast('Пока нечего экспортировать'); return; }
+  const btn = $('exportBtn');
+  btn.disabled = true;
+  btn.textContent = 'Готовлю…';
+  try {
+    const parts = ['{"app":"kadry","version":1,"exportedAt":' + JSON.stringify(new Date().toISOString()) + ',"cards":['];
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      const image = await blobToDataURL(c.image);
+      parts.push((i ? ',' : '') + JSON.stringify({ id: c.id, created: c.created, words: c.words, sentence: c.sentence, image }));
+    }
+    parts.push(']}');
+    const date = new Date().toISOString().slice(0, 10);
+    const name = `kadry-backup-${date}.json`;
+    exportFile = new File(parts, name, { type: 'application/json' });
+    $('saveExport').classList.remove('hidden');
+    toast(`Готово: ${cards.length} карт., ${(exportFile.size / 1048576).toFixed(1)} МБ. Нажми «Сохранить файл».`);
+  } catch (err) {
+    toast('Ошибка экспорта: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Экспорт';
+  }
+});
+
+// Шаг 2: отдать файл. На телефоне — меню «Поделиться» (там есть «Сохранить в Файлы»),
+// на компьютере — обычное скачивание.
+$('saveExport').addEventListener('click', () => {
+  if (!exportFile) return;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (touch && navigator.canShare && navigator.canShare({ files: [exportFile] })) {
+    navigator.share({ files: [exportFile] })
+      .then(() => { markExported(); $('saveExport').classList.add('hidden'); toast('Бэкап сохранён'); })
+      .catch(err => { if (err.name !== 'AbortError') downloadExport(); });
+  } else {
+    downloadExport();
+  }
+});
+function downloadExport() {
+  const url = URL.createObjectURL(exportFile);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = exportFile.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  markExported();
+  $('saveExport').classList.add('hidden');
+  toast('Файл бэкапа скачан');
+}
+
+// Импорт: добавляет карточки из файла. Уже существующие (с тем же id) пропускаются.
+$('importInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    toast('Это не файл бэкапа (не читается как JSON)');
+    return;
+  }
+  if (!data || data.app !== 'kadry' || !Array.isArray(data.cards)) {
+    toast('Это не файл бэкапа приложения «Кадры»');
+    return;
+  }
+  const have = new Set(cards.map(c => c.id));
+  const fresh = data.cards.filter(c => c && c.id && c.image && !have.has(c.id));
+  if (!fresh.length) { toast('Все карточки из файла уже есть'); return; }
+  if (!confirm(`В файле ${data.cards.length} карт., новых: ${fresh.length}. Добавить их в словарь?`)) return;
+
+  try {
+    const list = fresh.map(c => ({
+      id: c.id,
+      created: c.created || Date.now(),
+      words: c.words || '',
+      sentence: c.sentence || '',
+      image: dataURLToBlob(c.image),
+    }));
+    await dbPutMany(list);
+    cards.push(...list);
+    deck = [];
+    updateCount();
+    renderLibrary();
+    if (!current) nextCard();
+    toast(`Добавлено карточек: ${list.length}`);
+  } catch (err) {
+    toast('Ошибка импорта: ' + err.message);
+  }
+});
+
+/* =====================================================================
+   Импорт из Telegram Desktop (папка экспорта: result.json + photos/)
+   Одно сообщение «фото + подпись» = одна карточка.
+   Текст до первой пустой строки → слово, после неё → предложение.
+   ===================================================================== */
+function tgText(m) {
+  if (Array.isArray(m.text_entities) && m.text_entities.length) return m.text_entities.map(e => e.text || '').join('');
+  if (typeof m.text === 'string') return m.text;
+  if (Array.isArray(m.text)) return m.text.map(p => typeof p === 'string' ? p : (p.text || '')).join('');
+  return '';
+}
+function tgPhotoPath(m) {
+  if (typeof m.photo === 'string') return m.photo;
+  if (typeof m.file === 'string' && /^image\//.test(m.mime_type || '')) return m.file;
+  return null;
+}
+
+$('tgInput').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+
+  const resultFile = files.find(f => f.name === 'result.json');
+  if (!resultFile) {
+    toast('В папке нет result.json. При экспорте в Telegram выбери формат «JSON».');
+    return;
+  }
+  // Папка, в которой лежит result.json — от неё считаются пути к фото
+  const base = resultFile.webkitRelativePath.slice(0, -'result.json'.length);
+  const byPath = new Map(files.map(f => [f.webkitRelativePath, f]));
+
+  let data;
+  try {
+    data = JSON.parse(await resultFile.text());
+  } catch {
+    toast('Не удалось прочитать result.json');
+    return;
+  }
+  const messages = Array.isArray(data.messages) ? data.messages : [];
+  const chatId = data.id || 'chat';
+  const have = new Set(cards.map(c => c.id));
+
+  const found = [];
+  let noText = 0, noFile = 0, already = 0;
+  for (const m of messages) {
+    if (m.type !== 'message') continue;
+    const path = tgPhotoPath(m);
+    if (!path) continue;                       // сообщение без фото — пропускаем молча
+    const text = tgText(m).replace(/\r/g, '').trim();
+    if (!text) { noText++; continue; }
+    const file = byPath.get(base + path);
+    if (!file) { noFile++; continue; }         // фото не скачано при экспорте
+    const id = `tg-${chatId}-${m.id}`;
+    if (have.has(id)) { already++; continue; }
+    const parts = text.split(/\n\s*\n/);
+    found.push({
+      id,
+      created: m.date_unixtime ? Number(m.date_unixtime) * 1000 : Date.parse(m.date) || Date.now(),
+      words: parts[0].trim(),
+      sentence: parts.slice(1).join('\n\n').trim(),
+      image: file,                             // фото из Telegram кладём как есть, без пересжатия
+    });
+  }
+
+  let report = `Найдено новых карточек: ${found.length}.`;
+  if (already) report += `\nУже есть в словаре: ${already}.`;
+  if (noText) report += `\nФото без подписи (пропущены): ${noText}.`;
+  if (noFile) report += `\nФото не найдено в папке (пропущены): ${noFile}. Проверь, что при экспорте стояла галочка «Фотографии».`;
+  if (!found.length) { alert(report); return; }
+  if (!confirm(report + '\n\nИмпортировать?')) return;
+
+  try {
+    $('tgLabel').textContent = 'Импортирую…';
+    await dbPutMany(found);
+    cards.push(...found);
+    deck = [];
+    updateCount();
+    renderLibrary();
+    if (!current) nextCard();
+    toast(`Добавлено из Telegram: ${found.length}`);
+  } catch (err) {
+    toast('Ошибка импорта: ' + err.message);
+  } finally {
+    $('tgLabel').textContent = 'Импорт из Telegram';
+  }
+});
+
+/* =====================================================================
+   Иконка для экрана «Домой» (рисуется прямо здесь, отдельный файл не нужен)
+   ===================================================================== */
+function makeIcon() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 180;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0f0f12'; g.fillRect(0, 0, 180, 180);
+  g.fillStyle = '#ffc83d'; g.fillRect(20, 120, 140, 22);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 64px -apple-system, Segoe UI, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('EN', 90, 72);
+  g.fillStyle = '#0f0f12';
+  g.font = 'bold 16px -apple-system, Segoe UI, sans-serif';
+  g.fillText('ПЕРЕВОД', 90, 132);
+  $('touchIcon').href = c.toDataURL('image/png');
+}
+
+/* =====================================================================
+   Запуск
+   ===================================================================== */
+(async function start() {
+  makeIcon();
+  layout();
+  // Просим браузер не удалять наши данные при нехватке места (не везде срабатывает, но не мешает).
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  try {
+    db = await openDB();
+    cards = await dbGetAll();
+  } catch (err) {
+    toast('Хранилище недоступно: ' + (err && err.message));
+  }
+  updateCount();
+  nextCard();
+})();
+</script>
+</body>
+</html>
