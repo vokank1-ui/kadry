@@ -193,7 +193,7 @@
 
   <div class="stage" id="stage">
     <img id="frame" alt="">
-    <div class="hint" id="hint">Натисни на екран, щоб побачити переклад</div>
+    <div class="hint" id="hint" style="display:none"></div>
 
     <div class="empty hidden" id="empty">
       <h2 id="emptyTitle"></h2>
@@ -340,7 +340,7 @@
   <div class="chips v-cats" id="vCats"></div>
   <div class="v-nav">
     <button class="btn-icon" id="vPrev" aria-label="Попередня">←</button>
-    <div class="v-hint">Свайп або стрілки — гортати.<br>Натисни на кадр — переклад.</div>
+    <div class="v-hint"></div>
     <button class="btn-icon" id="vNext" aria-label="Наступна">→</button>
   </div>
 </div>
@@ -1101,7 +1101,7 @@ function renderLibrary() {
     const check = document.createElement('span');
     check.className = 'check';
     btn.append(img, cap, catLine, check);
-    // Долгое нажатие (0.5 с) — включает выделение и отмечает карточку
+    // Долгое нажатие (2 с) — включает выделение и отмечает карточку
     let pressTimer = null, longPressed = false;
     const cancelPress = () => clearTimeout(pressTimer);
     btn.addEventListener('pointerdown', () => {
@@ -1111,8 +1111,8 @@ function renderLibrary() {
         longPressed = true;
         if (!selectMode) setSelectMode(true);
         toggleSelected(card.id);
-        if (navigator.vibrate) navigator.vibrate(20);
-      }, 500);
+        haptic();
+      }, 2000);
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancelPress));
     btn.addEventListener('contextmenu', e => e.preventDefault());
@@ -1128,6 +1128,26 @@ function renderLibrary() {
   refreshSelection();
   renderBackupInfo();
   renderSyncInfo();
+}
+
+/* ---------- Лёгкая вибрация ----------
+   Android: стандартная команда vibrate.
+   iPhone: Safari её не поддерживает, но даёт тактильный отклик при нажатии на тумблер
+   (<input type="checkbox" switch>, iOS 18+). Незаметно «нажимаем» спрятанный тумблер. */
+function haptic() {
+  if (typeof navigator.vibrate === 'function') { navigator.vibrate(30); return; }
+  try {
+    const label = document.createElement('label');
+    label.setAttribute('aria-hidden', 'true');
+    label.style.display = 'none';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    label.append(input);
+    document.body.append(label);
+    label.click();
+    label.remove();
+  } catch {}
 }
 
 /* ---------- Просмотр по порядку: листать карточки и быстро ставить категорию ---------- */
