@@ -8,8 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Кадри">
 <meta name="theme-color" content="#0f0f12">
-<title>Кадри — словник із серіалів</title>
+<title>Words</title>
 <link rel="apple-touch-icon" id="touchIcon" href="">
+<link rel="icon" type="image/png" id="favIcon" href="">
 <style>
   :root {
     --bg: #0f0f12; --panel: #1c1c22; --panel2: #26262e; --line: #2c2c35;
@@ -1879,7 +1880,9 @@ function makeIcon() {
   g.fillStyle = '#0f0f12';
   g.font = 'bold 16px -apple-system, Segoe UI, sans-serif';
   g.fillText('ПЕРЕКЛАД', 90, 132);
-  $('touchIcon').href = c.toDataURL('image/png');
+  const png = c.toDataURL('image/png');
+  $('touchIcon').href = png;   // иконка на экране «Домой» (iPhone)
+  $('favIcon').href = png;     // иконка на вкладке браузера
 }
 
 /* =====================================================================
