@@ -1911,6 +1911,10 @@ function makeIcon() {
 (async function start() {
   makeIcon();
   layout();
+  // Копия приложения для работы без интернета (только на сайте; при открытии файла с компьютера не нужна)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   try {
     db = await openDB();
