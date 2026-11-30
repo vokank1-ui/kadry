@@ -68,6 +68,10 @@
   #frame.leave-up { animation: cardUp .22s ease-in forwards; }
   .app.full { padding: 0; background: #000; }
   .app.full .top, .app.full .bar, .app.full .hint { display: none !important; }
+  /* Просмотр карточки из «☰»: без панелей, чёрный фон, картинка не повёрнута */
+  .app.seq { background: #000; }
+  .app.seq .top, .app.seq .bar, .app.seq .hint { display: none !important; }
+  .app.seq .stage { background: #000; }
   .app.full .stage { background: #000; }
   .app.full .float-btn { display: block; }
   .app.full:not(.fs) .fs-exit { display: none; }
@@ -906,6 +910,7 @@ function handleGesture(target, rawDx, rawDy, x, y) {
 function onSwipe(dx, dy, isFull, onStage) {
   if (Math.abs(dx) > Math.abs(dy) * 1.3) {
     // палец вправо — настройки выезжают слева (с любого места главного экрана, кроме полного экрана)
+    if (dx > 0 && seq) { exitSeq(); return; }        // просмотр из «☰» — назад в «☰»
     if (dx > 0 && !isFull) openLibrary();
     return;
   }
@@ -993,14 +998,18 @@ function histPush(id) {
   histPos = hist.length - 1;
 }
 /* ---------- Просмотр из «☰» во весь экран ----------
-   Нажатие на карточку в списке «☰» открывает тот же полноэкранный режим, что и в рандомайзере,
-   но листает карточки по порядку списка. ✕ — назад в «☰». */
+   Нажатие на карточку в списке «☰» показывает её как в рандомайзере, но без панелей:
+   • телефон вертикально — картинка не повёрнута (верх сверху), на чёрном фоне;
+   • повернул горизонтально — картинка на весь экран;
+   • вернул вертикально после горизонтального — назад в «☰» к этой карточке;
+   • палец вправо — тоже назад в «☰».
+   Листает карточки по порядку списка «☰». */
 let seq = null;   // { list: [id...], index, saved: карточка главного экрана до просмотра }
 function openSeq(id) {
   const list = visibleCards().sort(libSort).map(c => c.id);
   seq = { list, index: Math.max(0, list.indexOf(id)), saved: current };
-  $('library').classList.remove('open');   // «☰» прячем (не закрываем) — вернёмся сюда по ✕
-  setFullscreen(true);
+  $('library').classList.remove('open');   // «☰» прячем (не закрываем) — вернёмся сюда
+  layout();
   seqShow();
 }
 function seqShow() {
@@ -1012,12 +1021,16 @@ function seqShow() {
 function exitSeq() {
   if (!seq) return;
   const saved = seq.saved;
+  const lastId = current && current.id;      // на какой карточке остановились
   seq = null;
-  setFullscreen(false);
+  setFullscreen(false);                       // вызывает layout() — снимет режим просмотра
   const back = saved && cards.find(c => c.id === saved.id);
   if (back && pool().includes(back)) showCard(back, true); else { current = null; nextCard(); }
   $('library').classList.add('open');
   renderLibrary();
+  // прокрутить ленту «☰» к карточке, на которой остановились
+  const el = lastId && [...$('grid').children].find(x => x.dataset.id === lastId);
+  if (el) el.scrollIntoView({ block: 'center' });
 }
 
 function goNext() {
@@ -1126,12 +1139,21 @@ async function deleteCards(ids) {
    • Если повернуть телефон горизонтально, полный экран включается сам. */
 let fsMode = false;
 
+let wasLandscape = null;
 function layout() {
   const w = window.innerWidth, h = window.innerHeight;
   document.documentElement.style.setProperty('--W', w + 'px');
   document.documentElement.style.setProperty('--H', h + 'px');
   const phoneLandscape = w > h && h <= 500;
+  // Просмотр из «☰»: телефон вернули из горизонтального в вертикальное — назад в «☰»
+  if (seq && wasLandscape === true && !phoneLandscape && h > w) {
+    wasLandscape = false;
+    exitSeq();
+    return;
+  }
+  wasLandscape = phoneLandscape;
   const app = document.querySelector('.app');
+  app.classList.toggle('seq', !!seq);
   app.classList.toggle('fs', fsMode);
   app.classList.toggle('full', fsMode || phoneLandscape);
   app.classList.toggle('rot', fsMode && h > w);
