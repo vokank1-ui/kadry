@@ -158,6 +158,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chips button { padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 15px; }
   .chips button.active { border-color: var(--accent); color: var(--accent); }
+  .chips input.cat-input { width: 170px; flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border-color: var(--accent); }
   .item div.cat { color: var(--muted); font-size: 12px; padding: 0 10px 8px; margin-top: -4px; }
   .grid-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .grid-head h4 { margin: 0; flex: 1; }
@@ -244,10 +245,10 @@
     </label>
 
     <label class="field" for="edWords">Слова і переклад</label>
-    <textarea id="edWords" rows="4" placeholder="lot — група, банда&#10;last — протриматися, протягнути"></textarea>
+    <textarea id="edWords" rows="3"></textarea>
 
     <label class="field" for="edSentence">Переклад усього речення</label>
-    <textarea id="edSentence" rows="3" placeholder="Переклад фрази із субтитрів"></textarea>
+    <textarea id="edSentence" rows="3"></textarea>
 
     <label class="field">Категорія</label>
     <div class="chips" id="edCats"></div>
@@ -916,7 +917,7 @@ function onSwipe(dx, dy, isFull, onStage) {
   }
   const up = onStage && dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && current;
   // просмотр из «☰», телефон вертикально: вверх — назад в «☰» к этой карточке
-  if (up && seq && !isFull) { exitSeq(); return; }
+  if (up && seq && !isFull) { exitSeqAnimated(); return; }
   // вверх по кадру: из «Рандомайзера» — в «Нові», из «Нових» — в «Рандомайзер»
   if (up) sendCurrentToOtherList();
 }
@@ -1057,6 +1058,15 @@ function goPrev() {
 }
 
 let leaving = false;
+// Выход из просмотра «☰» свайпом вверх: картинка уплывает вверх (как при переносе), потом — «☰»
+async function exitSeqAnimated() {
+  if (leaving) return;
+  leaving = true;
+  $('frame').classList.add('leave-up');
+  $('reveal').classList.remove('open');
+  await sleep(200);
+  try { exitSeq(); } finally { leaving = false; }
+}
 async function sendCurrentToOtherList() {
   if (leaving || !current) return;
   leaving = true;
@@ -1226,17 +1236,88 @@ function renderSeg() {
   $('stMain').classList.toggle('active', edStatus === 'main');
 }
 let edCat = '';
+/* Категории в редакторе карточки.
+   «＋» в конце — поле для новой категории; вышел из поля — категория создана и выбрана.
+   В течение 5 секунд после создания нажатие на неё снова открывает название для правки. */
+let edCatEditing = null;      // null | '+' (новая) | название, которое правим
+let recentCat = null;         // { name, at } — только что созданная категория
+const RENAME_WINDOW = 5000;
+
 function renderEdCats() {
   const box = $('edCats');
   box.innerHTML = '';
   for (const [key, label] of [['', 'Без категорії'], ...activeCatNames().map(n => [n, n])]) {
+    if (key && edCatEditing === key) { box.append(catInput(key)); continue; }
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = label;
     b.classList.toggle('active', edCat === key);
-    b.addEventListener('click', () => { edCat = key; renderEdCats(); });
+    b.addEventListener('click', () => {
+      if (key && recentCat && recentCat.name === key && Date.now() - recentCat.at < RENAME_WINDOW) {
+        edCatEditing = key;            // только что создали — можно поправить название
+      } else {
+        edCat = key;
+      }
+      renderEdCats();
+    });
     box.append(b);
   }
+  if (edCatEditing === '+') box.append(catInput(null));
+  else {
+    const plus = document.createElement('button');
+    plus.type = 'button';
+    plus.textContent = '＋';
+    plus.setAttribute('aria-label', 'Нова категорія');
+    plus.addEventListener('click', () => { edCatEditing = '+'; renderEdCats(); });
+    box.append(plus);
+  }
+  const inp = box.querySelector('input');
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+// Поле ввода названия категории (oldName = null — новая категория)
+function catInput(oldName) {
+  const inp = document.createElement('input');
+  inp.className = 'text cat-input';
+  inp.value = oldName || '';
+  inp.maxLength = 40;
+  inp.autocomplete = 'off';
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    edCatEditing = null;
+    commitCatName(inp.value, oldName);
+    renderEdCats();
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+  inp.addEventListener('blur', finish);
+  return inp;
+}
+
+function commitCatName(raw, oldName) {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (!name || name === oldName) return;
+  if (activeCatNames().some(n => n !== oldName && n.toLowerCase() === name.toLowerCase())) {
+    toast('Така категорія вже є');
+    return;
+  }
+  const now = Date.now();
+  if (!oldName) {
+    saveCats({ ...catsMem, [name]: { name, created: now, updated: now } });
+    recentCat = { name, at: now };
+  } else {
+    // переименование только что созданной: старое название — в удалённые, новое — вместо него
+    const old = catsMem[oldName] || {};
+    saveCats({ ...catsMem,
+      [oldName]: { ...old, name: oldName, deleted: true, updated: now },
+      [name]: { name, created: old.created || now, updated: now } });
+    if (recentCat && recentCat.name === oldName) recentCat = { name, at: recentCat.at };
+    const ids = cards.filter(c => c.cat === oldName).map(c => c.id);
+    if (ids.length) setCategory(ids, name);
+  }
+  edCat = name;
+  afterLocalChange();
 }
 $('stNew').addEventListener('click', () => { edStatus = 'new'; renderSeg(); });
 $('stMain').addEventListener('click', () => { edStatus = 'main'; renderSeg(); });
@@ -1255,6 +1336,7 @@ function openEditor(id = null) {
   // Нова картка получает категорию, выбранную в прошлый раз (удобно, когда добавляешь пачку из одного сериала)
   const lastCat = localStorage.getItem(LAST_CAT_KEY) || '';
   edCat = card ? catOf(card) : (catsMem[lastCat] && !catsMem[lastCat].deleted ? lastCat : '');
+  edCatEditing = null;
   renderEdCats();
   $('edDelete').classList.toggle('hidden', !card);
   setPickPreview(card ? card.image : null);
