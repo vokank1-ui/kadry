@@ -1404,10 +1404,12 @@ async function downloadImage(path, commitSha) {
 }
 
 // Один проход синхронизации. Возвращает 'done', 'more' (остались картинки) или 'retry' (конфликт).
+let syncBranch = null, lastCommit = null;   // «отпечаток» версии на GitHub после нашей последней синхронизации
 async function syncOnce() {
   const repo = await ghJson('');
   syncPublicWarn = !repo.private;
   const branch = repo.default_branch || 'main';
+  syncBranch = branch;
 
   let remote;
   try {
@@ -1487,7 +1489,7 @@ async function syncOnce() {
     if (l.deleted) { if (l.dirty) pushList.push(l); continue; }
     if (l.dirty || !r || (l.updated || 0) > (r.updated || 0) || !(l.img && remote.paths.has(l.img))) pushList.push(l);
   }
-  if (!pushList.length && !catsPush) return 'done';
+  if (!pushList.length && !catsPush) { lastCommit = remote.commitSha; return 'done'; }
 
   const totalUp = pushList.filter(l => !l.deleted && !(l.img && remote.paths.has(l.img))).length;
   const newIndex = { ...rc };
@@ -1528,6 +1530,7 @@ async function syncOnce() {
   const c = await ghJson('/git/commits', { method: 'POST', body: { message: 'sync', tree: t.sha, parents: [remote.commitSha] } });
   try {
     await ghJson(`/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: c.sha, force: false } });
+    lastCommit = c.sha;
   } catch (e) {
     if (e.status === 422 || e.status === 409) return 'retry'; // другое устройство успело записать раньше
     throw e;
@@ -1544,19 +1547,34 @@ async function syncOnce() {
   return more ? 'more' : 'done';
 }
 
-function scheduleSync(delay = 2000) {
+// Любое изменение → отправка через 1 секунду (несколько быстрых изменений уходят одним разом)
+function scheduleSync(delay = 1000) {
   if (!syncCfg()) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(runSync, delay);
 }
 
-async function runSync() {
+/* Пока приложение открыто — раз в 30 с проверяем, не поменялось ли что-то на GitHub
+   (например, карточка, добавленная на телефоне). Проверка — один крошечный запрос «какая сейчас версия»;
+   карточки скачиваются, только если версия другая. */
+const POLL_MS = 30000;
+async function pollRemote() {
+  if (document.visibilityState !== 'visible' || !navigator.onLine || !syncCfg() || syncing || !syncBranch || !lastCommit) return;
+  try {
+    const ref = await ghJson(`/git/ref/heads/${syncBranch}`);
+    if (ref.object.sha !== lastCommit) runSync(true);
+  } catch {}   // ошибки тихой проверки не показываем — их покажет обычная синхронизация
+}
+setInterval(pollRemote, POLL_MS);
+
+// quiet — фоновая проверка: без крутящегося значка в начале
+async function runSync(quiet = false) {
   clearTimeout(syncTimer);
   if (!syncCfg() || !db) return;
   if (syncing) { syncAgain = true; return; }
   if (!navigator.onLine) { setSyncStatus('error', 'Немає інтернету — синхронізую, коли з’явиться.'); return; }
   syncing = true;
-  setSyncStatus('busy', '');
+  if (quiet !== true) setSyncStatus('busy', '');
   try {
     let retries = 0;
     while (true) {
