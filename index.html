@@ -838,7 +838,20 @@ $('stage').addEventListener('click', e => {
 });
 $('next').addEventListener('click', nextCard);
 // «⋯» сверху — редактировать карточку на экране (в полноэкранном режиме кнопки нет)
-$('moreBtn').addEventListener('click', () => { if (current) openEditor(current.id); });
+$('moreBtn').addEventListener('click', () => {
+  if (!current) return;
+  openEditor(current.id);
+  // В рандомайзере сразу прокручиваем вниз к «Куди покласти»: забытое слово — одно нажатие «Нові» и «Зберегти»
+  if (mode === 'main') scrollEditorToBottom();
+});
+function scrollEditorToBottom() {
+  const body = $('editor').querySelector('.sheet-body');
+  const go = () => { body.scrollTop = body.scrollHeight; };
+  requestAnimationFrame(go);
+  // картинка может догрузиться чуть позже и сдвинуть всё вниз — прокручиваем ещё раз
+  const img = $('pickImg');
+  if (!img.complete) img.addEventListener('load', go, { once: true });
+}
 $('moveBtn').addEventListener('click', async () => {
   if (!current) return;
   await setStatus([current.id], 'main');
@@ -983,6 +996,7 @@ function openEditor(id = null) {
   $('edDelete').classList.toggle('hidden', !card);
   setPickPreview(card ? card.image : null);
   $('editor').classList.add('open');
+  $('editor').querySelector('.sheet-body').scrollTop = 0;   // по умолчанию — сверху
 }
 function closeEditor() {
   $('editor').classList.remove('open');
@@ -1101,7 +1115,7 @@ function renderLibrary() {
     const check = document.createElement('span');
     check.className = 'check';
     btn.append(img, cap, catLine, check);
-    // Долгое нажатие (2 с) — включает выделение и отмечает карточку
+    // Долгое нажатие (1 с) — включает выделение и отмечает карточку
     let pressTimer = null, longPressed = false;
     const cancelPress = () => clearTimeout(pressTimer);
     btn.addEventListener('pointerdown', () => {
@@ -1112,7 +1126,7 @@ function renderLibrary() {
         if (!selectMode) setSelectMode(true);
         toggleSelected(card.id);
         haptic();
-      }, 2000);
+      }, 1000);
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancelPress));
     btn.addEventListener('contextmenu', e => e.preventDefault());
