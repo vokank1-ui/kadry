@@ -60,7 +60,14 @@
   .float-btn { display: none; position: absolute; z-index: 3; width: 52px; height: 52px; border-radius: 50%;
     background: rgba(0,0,0,.5); color: #fff; font-size: 24px; border: 1px solid rgba(255,255,255,.25); }
   .fs-exit { top: 12px; right: calc(12px + env(safe-area-inset-right)); }
-  .fs-next { bottom: 12px; right: calc(12px + env(safe-area-inset-right)); }
+  /* Жесты на кадре обрабатываем сами (тапы по зонам, свайпы), браузеру их не отдаём */
+  #stage { touch-action: none; }
+  #reveal { touch-action: pan-y; }
+  /* Анимации смены карточки */
+  @keyframes cardIn { from { opacity: 0; transform: translateX(14px) scale(.985); } to { opacity: 1; transform: none; } }
+  @keyframes cardUp { to { opacity: 0; transform: translateY(-35%) scale(.96); } }
+  #frame.enter { animation: cardIn .18s ease-out; }
+  #frame.leave-up { animation: cardUp .22s ease-in forwards; }
   .app.full { padding: 0; background: #000; }
   .app.full .top, .app.full .bar, .app.full .hint { display: none !important; }
   .app.full .stage { background: #000; }
@@ -70,7 +77,7 @@
   /* Телефон держат вертикально, а кадр 16:9 — поворачиваем картинку на 90°, чтобы она заняла весь экран */
   .app.rot .stage { position: fixed; top: 0; left: 0; width: var(--H); height: var(--W);
     transform-origin: top left; transform: translateX(var(--W)) rotate(90deg); }
-  .app.rot .fs-exit, .app.rot .fs-next { right: calc(12px + env(safe-area-inset-bottom)); }
+  .app.rot .fs-exit { right: calc(12px + env(safe-area-inset-bottom)); }
   .app.rot .reveal { left: calc(8px + env(safe-area-inset-top)); right: calc(76px + env(safe-area-inset-bottom)); }
 
   .bar { display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -209,7 +216,6 @@
     </div>
 
     <button class="float-btn fs-exit" id="fsExit" aria-label="Вийти з повного екрана">✕</button>
-    <button class="float-btn fs-next" id="fsNext" aria-label="Наступна">→</button>
   </div>
 
   <div class="bar">
@@ -259,7 +265,7 @@
   <div class="sheet-head">
     <button class="left" id="libSelect" style="visibility:hidden">Скасувати</button>
     <h3 id="libTitle">Словник</h3>
-    <button class="right" id="libClose">Готово</button>
+    <button class="right" id="libClose" style="visibility:hidden">Зберегти</button>
   </div>
   <div class="sheet-body">
     <div class="box">
@@ -618,6 +624,7 @@ function renderCatList() {
     cb.addEventListener('change', () => {
       if (cb.checked) excluded.delete(r.key); else excluded.add(r.key);
       saveFilter();
+      markLibChanged();
       deck = [];
       updateCount();
       if (mode === 'main' && (!current || !inFilter(current))) { current = null; nextCard(); }
@@ -731,6 +738,7 @@ function removeLocal(id, tomb) {
 }
 // Всё, что нужно сделать после любого изменения карточек на этом устройстве
 function afterLocalChange() {
+  markLibChanged();
   updateCount();
   refreshOpenLists();
   scheduleSync();
@@ -785,12 +793,35 @@ function nextCard() {
   nextCard();
 }
 
+// Следующая картинка колоды готовится заранее, чтобы смена была мгновенной
+let preload = null;   // { id, image, url }
+function preloadNext() {
+  const id = deck[deck.length - 1];
+  if (!id || (preload && preload.id === id)) return;
+  const c = cards.find(x => x.id === id);
+  if (!c) return;
+  if (preload) URL.revokeObjectURL(preload.url);
+  preload = { id, image: c.image, url: URL.createObjectURL(c.image) };
+  const im = new Image();
+  im.src = preload.url;
+  if (im.decode) im.decode().catch(() => {});
+}
+
 function showCard(card) {
   current = card;
   if (frameUrl) URL.revokeObjectURL(frameUrl);
-  frameUrl = URL.createObjectURL(card.image);
-  $('frame').src = frameUrl;
-  $('frame').classList.remove('hidden');
+  if (preload && preload.id === card.id && preload.image === card.image) {
+    frameUrl = preload.url;
+    preload = null;
+  } else {
+    frameUrl = URL.createObjectURL(card.image);
+  }
+  const f = $('frame');
+  f.src = frameUrl;
+  f.classList.remove('hidden', 'enter', 'leave-up');
+  void f.offsetWidth;          // перезапуск анимации появления
+  f.classList.add('enter');
+  setTimeout(preloadNext, 50);
   $('empty').classList.add('hidden');
   $('rWords').textContent = card.words || '';
   $('rSentence').textContent = card.sentence || '';
@@ -825,17 +856,96 @@ function showEmpty() {
   $('empty').classList.remove('hidden');
 }
 
-// Нажатие на кадр: открыть / закрыть перевод.
-// Второе нажатие в течение 0.4 с игнорируется — так двойной тап тоже просто открывает.
-$('stage').addEventListener('click', e => {
+/* ---------- Жесты на кадре ----------
+   Обычный режим:
+     • нажатие — показать/скрыть перевод;
+     • свайп влево — открыть «☰»;
+     • свайп вверх (в рандомайзере) — карточка уходит в «Нові».
+   Полный экран:
+     • нажатие в правой трети — следующая карточка; двойное нажатие там — перевод;
+     • нажатие в левой/средней части — перевод;
+     • свайп вверх (в рандомайзере) — карточка уходит в «Нові».
+   В повёрнутом полноэкранном режиме направления считаются относительно картинки. */
+let gStart = null;
+let rightTapTimer = null;
+const appEl = () => document.querySelector('.app');
+
+function toggleReveal() {
+  $('reveal').classList.toggle('open');
+  $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
+}
+// Смещение пальца в координатах картинки (в режиме поворота она повёрнута на 90°)
+function toLocal(dx, dy) {
+  return appEl().classList.contains('rot') ? { dx: dy, dy: -dx } : { dx, dy };
+}
+// Где по ширине картинки нажали: 0 — левый край, 1 — правый
+function tapFraction(e) {
+  if (appEl().classList.contains('rot')) return e.clientY / window.innerHeight;
+  const r = $('stage').getBoundingClientRect();
+  return (e.clientX - r.left) / r.width;
+}
+
+$('stage').addEventListener('pointerdown', e => {
+  if (e.target.closest('.actions') || e.target.closest('.float-btn')) { gStart = null; return; }
+  gStart = { x: e.clientX, y: e.clientY };
+});
+$('stage').addEventListener('pointercancel', () => { gStart = null; });
+$('stage').addEventListener('pointerup', e => {
+  if (!gStart) return;
+  const s = gStart;
+  gStart = null;
+  const { dx, dy } = toLocal(e.clientX - s.x, e.clientY - s.y);
+  const isFull = appEl().classList.contains('full');
+  if (Math.hypot(dx, dy) > 40) { onSwipe(dx, dy, isFull); return; }
+  onTap(e, isFull);
+});
+
+function onSwipe(dx, dy, isFull) {
+  if (Math.abs(dx) > Math.abs(dy) * 1.3) {
+    if (dx < 0 && !isFull) openLibrary();                      // влево — настройки
+    return;
+  }
+  if (dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && current && mode === 'main') sendCurrentToNew(); // вверх — в «Нові»
+}
+
+function onTap(e, isFull) {
   if (!current) return;
-  if (e.target.closest('.actions') || e.target.closest('.float-btn')) return;
+  if (isFull && tapFraction(e) > 0.67) {
+    // правая треть: одно нажатие — дальше, двойное — перевод
+    if (rightTapTimer) { clearTimeout(rightTapTimer); rightTapTimer = null; toggleReveal(); return; }
+    rightTapTimer = setTimeout(() => { rightTapTimer = null; nextCard(); }, 280);
+    return;
+  }
+  // Второе нажатие в течение 0.4 с игнорируется — так двойной тап тоже просто открывает перевод
   const now = Date.now();
   if (now - lastTap < 400) return;
   lastTap = now;
-  $('reveal').classList.toggle('open');
-  $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
-});
+  toggleReveal();
+}
+
+let leaving = false;
+async function sendCurrentToNew() {
+  if (leaving || !current) return;
+  leaving = true;
+  const id = current.id;
+  const f = $('frame');
+  f.classList.remove('enter');
+  void f.offsetWidth;
+  f.classList.add('leave-up');
+  $('reveal').classList.remove('open');
+  haptic();
+  await sleep(200);
+  try {
+    const n = await setStatus([id], 'new');
+    if (n) toast('Перенесено в «Нові»');
+    else if (current && current.id === id) showCard(current);   // ничего не поменялось — вернуть картинку
+  } catch (err) {
+    toast('Не вдалося перенести: ' + err.message);
+    if (current && current.id === id) showCard(current);
+  } finally {
+    leaving = false;
+  }
+}
 $('next').addEventListener('click', nextCard);
 // «⋯» сверху — редактировать карточку на экране (в полноэкранном режиме кнопки нет)
 $('moreBtn').addEventListener('click', () => {
@@ -917,7 +1027,6 @@ function setFullscreen(on) {
 }
 $('fsBtn').addEventListener('click', () => { if (current) setFullscreen(true); });
 $('fsExit').addEventListener('click', () => setFullscreen(false));
-$('fsNext').addEventListener('click', nextCard);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsMode) setFullscreen(false); });
 window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));
@@ -931,6 +1040,11 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowRight') { e.preventDefault(); vGo(1); }
     if (e.key === ' ') { e.preventDefault(); $('vReveal').classList.toggle('open'); }
     if (e.key === 'Escape') closeViewer();
+    return;
+  }
+  // Esc в «☰» — закрыть настройки (на компьютере свайп вправо делать неудобно)
+  if (e.key === 'Escape' && libraryOpen() && !viewerOpen() && !$('editor').classList.contains('open') && !$('catModal').classList.contains('open')) {
+    closeLibrary();
     return;
   }
   if (document.querySelector('.sheet.open') || !current) return;
@@ -1263,18 +1377,63 @@ function setDevOpen(on) {
 }
 $('devToggle').addEventListener('click', () => setDevOpen($('devBox').classList.contains('hidden')));
 
-$('openLibrary').addEventListener('click', () => {
+/* ---------- Открыть / закрыть «☰» ----------
+   Открыть: кнопка ☰ или свайп влево по кадру. Закрыть: свайп вправо (на компьютере — Esc).
+   Кнопка «Зберегти» справа сверху появляется, только если в настройках что-то поменяли.
+   (Все изменения и так сохраняются сразу — кнопка просто закрывает настройки.) */
+let libChanged = false;
+function markLibChanged() {
+  if (!libraryOpen() || libChanged) return;
+  libChanged = true;
+  $('libClose').style.visibility = 'visible';
+}
+function openLibrary() {
+  if (libraryOpen()) return;
   $('saveExport').classList.add('hidden');
   fillSyncForm();
   renderLibrary();
+  libChanged = false;
+  $('libClose').style.visibility = 'hidden';
   $('library').classList.add('open');
-});
-$('libClose').addEventListener('click', () => {
+}
+function closeLibrary() {
+  if (!libraryOpen()) return;
   setSelectMode(false);
   $('library').classList.remove('open');
   thumbUrls.forEach(u => URL.revokeObjectURL(u));
   thumbUrls = [];
-});
+  if (libChanged) toast('Збережено');
+  libChanged = false;
+}
+$('openLibrary').addEventListener('click', openLibrary);
+$('libClose').addEventListener('click', closeLibrary);
+
+// Свайп вправо в «☰» — закрыть (палец — через touch, мышь — через pointer)
+(() => {
+  const lib = $('library');
+  let sx = 0, sy = 0, track = false;
+  const tryClose = (dx, dy) => {
+    if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) closeLibrary();
+  };
+  lib.addEventListener('touchstart', e => {
+    track = e.touches.length === 1;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  lib.addEventListener('touchend', e => {
+    if (!track) return;
+    track = false;
+    const t = e.changedTouches[0];
+    tryClose(t.clientX - sx, t.clientY - sy);
+  }, { passive: true });
+  let mx = null, my = 0;
+  lib.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { mx = e.clientX; my = e.clientY; } });
+  lib.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'mouse' || mx === null) return;
+    const dx = e.clientX - mx, dy = e.clientY - my;
+    mx = null;
+    tryClose(dx, dy);
+  });
+})();
 $('moveAllNew').addEventListener('click', async () => {
   const ids = cards.filter(c => statusOf(c) === 'new').map(c => c.id);
   if (!ids.length) return;
@@ -1677,6 +1836,7 @@ $('syncSave').addEventListener('click', () => {
   if (!token) { toast('Встав ключ доступу'); return; }
   localStorage.setItem(SYNC_KEY, JSON.stringify({ repo, token }));
   fillSyncForm();
+  markLibChanged();
   toast('Збережено, синхронізую…');
   runSync();
 });
@@ -1687,6 +1847,7 @@ $('syncNow').addEventListener('click', () => {
 $('syncOff').addEventListener('click', () => {
   if (!confirm('Вимкнути синхронізацію на цьому пристрої? Картки залишаться тут.')) return;
   localStorage.removeItem(SYNC_KEY);
+  markLibChanged();
   setSyncStatus('idle');
   fillSyncForm();
 });
