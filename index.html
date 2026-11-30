@@ -64,6 +64,9 @@
   #stage { touch-action: none; }
   #reveal { touch-action: pan-y; }
   /* Анимации смены карточки */
+  /* «☰» выезжает слева (палец вправо — открыть, палец влево — закрыть) */
+  @keyframes libIn { from { transform: translateX(-100%); } to { transform: none; } }
+  #library.open { animation: libIn .2s ease-out; }
   @keyframes cardUp { to { opacity: 0; transform: translateY(-35%) scale(.96); } }
   #frame.leave-up { animation: cardUp .22s ease-in forwards; }
   .app.full { padding: 0; background: #000; }
@@ -767,6 +770,7 @@ function setMode(m) {
   localStorage.setItem('kadry-mode', m);
   deck = [];
   current = null;
+  hist = []; histPos = -1;     // у каждой вкладки своя история
   updateCount();
   nextCard();
 }
@@ -805,7 +809,8 @@ function preloadNext() {
   if (im.decode) im.decode().catch(() => {});
 }
 
-function showCard(card) {
+function showCard(card, fromHistory = false) {
+  if (!fromHistory) histPush(card.id);
   current = card;
   if (frameUrl) URL.revokeObjectURL(frameUrl);
   if (preload && preload.id === card.id && preload.image === card.image) {
@@ -889,26 +894,27 @@ const isStageTarget = el => !!(el && el.closest && el.closest('#stage') && !el.c
 function handleGesture(target, rawDx, rawDy, x, y) {
   // Движение внутри поля ввода — это выделение текста, а не свайп
   if (target && target.closest && target.closest('input, textarea, select')) return false;
-  // «☰» открыт: свайп вправо — закрыть
+  // «☰» открыт (он выезжает слева): палец влево — закрыть, вернуться к карточкам
   if (libraryOpen() && !anyOverlayOpen()) {
-    if (rawDx > 60 && Math.abs(rawDx) > Math.abs(rawDy) * 1.5) closeLibrary();
+    if (rawDx < -60 && Math.abs(rawDx) > Math.abs(rawDy) * 1.5) closeLibrary();
     return false;
   }
   if (!onMainScreen()) return false;
   const isFull = appEl().classList.contains('full');
   const { dx, dy } = toLocal(rawDx, rawDy);
   if (Math.hypot(dx, dy) > 40) { onSwipe(dx, dy, isFull, isStageTarget(target)); return false; }
-  if (isStageTarget(target)) { onTap({ clientX: x, clientY: y }, isFull); return true; }
+  if (isStageTarget(target)) { onTap({ clientX: x, clientY: y }); return true; }
   return false;
 }
 
 function onSwipe(dx, dy, isFull, onStage) {
   if (Math.abs(dx) > Math.abs(dy) * 1.3) {
-    if (dx < 0 && !isFull) openLibrary();                      // влево — настройки (с любого места главного экрана)
+    // палец вправо — настройки выезжают слева (с любого места главного экрана, кроме полного экрана)
+    if (dx > 0 && !isFull) openLibrary();
     return;
   }
-  // вверх по кадру — в «Нові»
-  if (onStage && dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && current && mode === 'main') sendCurrentToNew();
+  // вверх по кадру: из «Рандомайзера» — в «Нові», из «Нових» — в «Рандомайзер»
+  if (onStage && dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && current) sendCurrentToOtherList();
 }
 
 /* Палец (iPhone). Ловим касания на уровне всего документа.
@@ -953,33 +959,74 @@ document.addEventListener('pointerup', e => {
   handleGesture(s.target, e.clientX - s.x, e.clientY - s.y, e.clientX, e.clientY);
 });
 
-function onTap(e, isFull) {
+/* Нажатия по кадру (одинаково в обычном и полноэкранном режиме, в обеих вкладках):
+   • правая треть — следующая карточка;
+   • левая треть — предыдущая;
+   • двойное нажатие в левой или правой трети — перевод;
+   • середина — перевод.
+   Одиночное нажатие по краю срабатывает через 0.28 с: ждём, не будет ли второго. */
+function onTap(e) {
   if (!current) return;
-  if (isFull && tapFraction(e) > 0.67) {
-    // правая треть: одно нажатие — дальше, двойное — перевод
+  const f = tapFraction(e);
+  const side = f > 0.67 ? 'right' : f < 0.33 ? 'left' : null;
+  if (side) {
     if (rightTapTimer) { clearTimeout(rightTapTimer); rightTapTimer = null; toggleReveal(); return; }
-    rightTapTimer = setTimeout(() => { rightTapTimer = null; nextCard(); }, 280);
+    rightTapTimer = setTimeout(() => {
+      rightTapTimer = null;
+      if (side === 'right') goNext(); else goPrev();
+    }, 280);
     return;
   }
-  // Второе нажатие в течение 0.4 с игнорируется — так двойной тап тоже просто открывает перевод
+  if (rightTapTimer) { clearTimeout(rightTapTimer); rightTapTimer = null; }
+  // Второе нажатие в течение 0.4 с игнорируется — так двойной тап по центру тоже просто открывает перевод
   const now = Date.now();
   if (now - lastTap < 400) return;
   lastTap = now;
   toggleReveal();
 }
 
+/* История показанных карточек — чтобы левая треть возвращала предыдущую.
+   После шага назад правая треть сначала идёт вперёд по истории, потом — новые случайные. */
+let hist = [], histPos = -1;
+const histCard = id => { const c = cards.find(x => x.id === id); return c && pool().includes(c) ? c : null; };
+function histPush(id) {
+  if (hist[histPos] === id) return;                 // та же карточка (перерисовка) — не дублируем
+  hist = hist.slice(0, histPos + 1);
+  hist.push(id);
+  if (hist.length > 300) hist.shift();
+  histPos = hist.length - 1;
+}
+function goNext() {
+  while (histPos < hist.length - 1) {
+    histPos++;
+    const c = histCard(hist[histPos]);
+    if (c) { showCard(c, true); return; }
+    hist.splice(histPos, 1); histPos--;              // карточку удалили или перенесли — выкидываем
+  }
+  nextCard();
+}
+function goPrev() {
+  while (histPos > 0) {
+    histPos--;
+    const c = histCard(hist[histPos]);
+    if (c) { showCard(c, true); return; }
+    hist.splice(histPos, 1);
+  }
+}
+
 let leaving = false;
-async function sendCurrentToNew() {
+async function sendCurrentToOtherList() {
   if (leaving || !current) return;
   leaving = true;
   const id = current.id;
+  const target = mode === 'main' ? 'new' : 'main';
   $('frame').classList.add('leave-up');
   $('reveal').classList.remove('open');
   haptic();
   await sleep(200);
   try {
-    const n = await setStatus([id], 'new');
-    if (n) toast('Перенесено в «Нові»');
+    const n = await setStatus([id], target);
+    if (n) toast(target === 'new' ? 'Перенесено в «Нові»' : 'Перенесено в рандомайзер');
     else if (current && current.id === id) showCard(current);   // ничего не поменялось — вернуть картинку
   } catch (err) {
     toast('Не вдалося перенести: ' + err.message);
@@ -988,7 +1035,7 @@ async function sendCurrentToNew() {
     leaving = false;
   }
 }
-$('next').addEventListener('click', nextCard);
+$('next').addEventListener('click', goNext);
 // «⋯» сверху — редактировать карточку на экране (в полноэкранном режиме кнопки нет)
 $('moreBtn').addEventListener('click', () => {
   if (!current) return;
@@ -1090,7 +1137,8 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (document.querySelector('.sheet.open') || !current) return;
-  if (e.key === 'ArrowRight') { e.preventDefault(); nextCard(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); goNext(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); }
   if (e.key === ' ') {
     e.preventDefault();
     $('reveal').classList.toggle('open');
