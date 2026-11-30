@@ -64,9 +64,6 @@
   #stage { touch-action: none; }
   #reveal { touch-action: pan-y; }
   /* Анимации смены карточки */
-  /* «☰» выезжает слева (палец вправо — открыть, палец влево — закрыть) */
-  @keyframes libIn { from { transform: translateX(-100%); } to { transform: none; } }
-  #library.open { animation: libIn .2s ease-out; }
   @keyframes cardUp { to { opacity: 0; transform: translateY(-35%) scale(.96); } }
   #frame.leave-up { animation: cardUp .22s ease-in forwards; }
   .app.full { padding: 0; background: #000; }
@@ -271,7 +268,6 @@
   <div class="sheet-body">
     <div class="box">
       <p><b>Фільтр рандомайзера</b></p>
-      <p class="small">Стоїть галочка — картки цієї категорії потрапляють у рандомайзер. Цифра — скільки їх там.</p>
       <div id="catList"></div>
       <div class="add-cat">
         <input class="text" id="newCat" placeholder="Нова категорія" maxlength="40" autocomplete="off">
@@ -996,7 +992,36 @@ function histPush(id) {
   if (hist.length > 300) hist.shift();
   histPos = hist.length - 1;
 }
+/* ---------- Просмотр из «☰» во весь экран ----------
+   Нажатие на карточку в списке «☰» открывает тот же полноэкранный режим, что и в рандомайзере,
+   но листает карточки по порядку списка. ✕ — назад в «☰». */
+let seq = null;   // { list: [id...], index, saved: карточка главного экрана до просмотра }
+function openSeq(id) {
+  const list = visibleCards().sort(libSort).map(c => c.id);
+  seq = { list, index: Math.max(0, list.indexOf(id)), saved: current };
+  $('library').classList.remove('open');   // «☰» прячем (не закрываем) — вернёмся сюда по ✕
+  setFullscreen(true);
+  seqShow();
+}
+function seqShow() {
+  seq.list = seq.list.filter(id => cards.some(c => c.id === id));
+  if (!seq.list.length) { exitSeq(); return; }
+  seq.index = Math.max(0, Math.min(seq.index, seq.list.length - 1));
+  showCard(cards.find(c => c.id === seq.list[seq.index]), true);
+}
+function exitSeq() {
+  if (!seq) return;
+  const saved = seq.saved;
+  seq = null;
+  setFullscreen(false);
+  const back = saved && cards.find(c => c.id === saved.id);
+  if (back && pool().includes(back)) showCard(back, true); else { current = null; nextCard(); }
+  $('library').classList.add('open');
+  renderLibrary();
+}
+
 function goNext() {
+  if (seq) { if (seq.index < seq.list.length - 1) { seq.index++; seqShow(); } return; }
   while (histPos < hist.length - 1) {
     histPos++;
     const c = histCard(hist[histPos]);
@@ -1006,6 +1031,7 @@ function goNext() {
   nextCard();
 }
 function goPrev() {
+  if (seq) { if (seq.index > 0) { seq.index--; seqShow(); } return; }
   while (histPos > 0) {
     histPos--;
     const c = histCard(hist[histPos]);
@@ -1019,15 +1045,20 @@ async function sendCurrentToOtherList() {
   if (leaving || !current) return;
   leaving = true;
   const id = current.id;
-  const target = mode === 'main' ? 'new' : 'main';
+  // в просмотре из «☰» — по статусу самой карточки, на главном экране — по открытой вкладке
+  const from = seq ? statusOf(current) : mode;
+  const target = from === 'main' ? 'new' : 'main';
   $('frame').classList.add('leave-up');
   $('reveal').classList.remove('open');
   haptic();
   await sleep(200);
   try {
     const n = await setStatus([id], target);
-    if (n) toast(target === 'new' ? 'Перенесено в «Нові»' : 'Перенесено в рандомайзер');
-    else if (current && current.id === id) showCard(current);   // ничего не поменялось — вернуть картинку
+    if (seq) {
+      // карточка остаётся в списке «☰» — просто идём к следующей
+      if (seq.index < seq.list.length - 1) seq.index++;
+      seqShow();
+    } else if (!n && current && current.id === id) showCard(current);   // ничего не поменялось — вернуть картинку
   } catch (err) {
     toast('Не вдалося перенести: ' + err.message);
     if (current && current.id === id) showCard(current);
@@ -1071,7 +1102,7 @@ async function setStatus(ids, status) {
   list.forEach(upsertLocal);
   const currentMoved = current && list.some(c => c.id === current.id);
   afterLocalChange();
-  if (currentMoved) { current = null; nextCard(); }
+  if (currentMoved && !seq) { current = null; nextCard(); }
   return list.length;
 }
 
@@ -1115,8 +1146,10 @@ function setFullscreen(on) {
   layout();
 }
 $('fsBtn').addEventListener('click', () => { if (current) setFullscreen(true); });
-$('fsExit').addEventListener('click', () => setFullscreen(false));
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsMode) setFullscreen(false); });
+$('fsExit').addEventListener('click', () => { if (seq) exitSeq(); else setFullscreen(false); });
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && fsMode) { if (seq) exitSeq(); else setFullscreen(false); }
+});
 window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
@@ -1137,6 +1170,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (document.querySelector('.sheet.open') || !current) return;
+  if (e.key === 'Escape' && seq) { exitSeq(); return; }
   if (e.key === 'ArrowRight') { e.preventDefault(); goNext(); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); }
   if (e.key === ' ') {
@@ -1337,7 +1371,7 @@ function renderLibrary() {
     btn.addEventListener('click', () => {
       if (longPressed) { longPressed = false; return; }
       if (selectMode) toggleSelected(card.id);
-      else openViewer(card.id);
+      else openSeq(card.id);
     });
     grid.append(btn);
   });
@@ -1473,7 +1507,7 @@ $('devToggle').addEventListener('click', () => setDevOpen($('devBox').classList.
    (Все изменения и так сохраняются сразу — кнопка просто закрывает настройки.) */
 let libChanged = false;
 function markLibChanged() {
-  if (!libraryOpen() || libChanged) return;
+  if ((!libraryOpen() && !seq) || libChanged) return;
   libChanged = true;
   $('libClose').style.visibility = 'visible';
 }
@@ -1844,6 +1878,13 @@ async function runSync(quiet = false) {
 function refreshAfterSync() {
   updateCount();
   refreshOpenLists();
+  if (seq) {   // просмотр из «☰»: карточка не обязана подходить вкладке/фильтру
+    const cur = current && cards.find(c => c.id === current.id);
+    if (!cur) seqShow();
+    else if (cur.image !== current.image) showCard(cur, true);
+    else { current = cur; $('rWords').textContent = cur.words || ''; $('rSentence').textContent = cur.sentence || ''; }
+    return;
+  }
   const cur = current && cards.find(c => c.id === current.id);
   if (!cur || !pool().includes(cur)) {
     current = null;
