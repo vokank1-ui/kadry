@@ -164,6 +164,8 @@
   .grid-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .grid-head h4 { margin: 0; flex: 1; }
   .grid-head select { width: auto; max-width: 55%; padding: 8px 10px; }
+  /* iPhone, программа с экрана «Домой»: высота — на весь экран (см. fullHeight) */
+  .app, .sheet, .modal { height: var(--app-h, 100%); bottom: auto; }
   .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: none; align-items: flex-end; justify-content: center; }
   .modal.open { display: flex; }
   .modal .panel { background: var(--panel); width: 100%; max-width: 520px; border-radius: 18px 18px 0 0;
@@ -1153,8 +1155,20 @@ async function deleteCards(ids) {
 let fsMode = false;
 
 let wasLandscape = null;
+/* iOS иногда считает высоту окна без верхней полоски (часы/батарея) — внизу остаётся
+   пустое поле такого же размера. Программа с экрана «Домой» всё равно занимает весь экран. */
+function fullHeight() {
+  let h = window.innerHeight;
+  if (navigator.standalone === true) {
+    const portrait = window.innerHeight >= window.innerWidth;
+    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    if (full > h && full - h <= 120) h = full;
+  }
+  document.documentElement.style.setProperty('--app-h', h + 'px');
+  return h;
+}
 function layout() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = window.innerWidth, h = fullHeight();
   document.documentElement.style.setProperty('--W', w + 'px');
   document.documentElement.style.setProperty('--H', h + 'px');
   const phoneLandscape = w > h && h <= 500;
