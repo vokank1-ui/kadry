@@ -82,7 +82,7 @@
   .app.rot .fs-exit { right: calc(12px + env(safe-area-inset-bottom)); }
   .app.rot .reveal { left: calc(8px + env(safe-area-inset-top)); right: calc(76px + env(safe-area-inset-bottom)); }
 
-  .bar { display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .bar { display: flex; gap: 8px; padding: 8px 12px calc(3px + env(safe-area-inset-bottom) / 3); border-top: 1px solid var(--line); }
   .btn-main { flex: 1; height: 52px; border-radius: 14px; background: var(--accent); color: #111; font-weight: 700; font-size: 17px; }
   .btn-main:disabled { opacity: .4; }
   .btn-icon { position: relative; width: 56px; height: 52px; border-radius: 14px; background: var(--panel); font-size: 24px; }
@@ -135,7 +135,7 @@
   .item.selected img { opacity: .6; }
   .item.selected .check { background: var(--danger); border-color: var(--danger); color: #fff; }
   .badge { display: inline-block; background: var(--accent); color: #111; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
-  .selbar { display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+  .selbar { display: flex; gap: 8px; padding: 10px 12px calc(3px + env(safe-area-inset-bottom) / 3); border-top: 1px solid var(--line); background: var(--bg); }
   .selbar button { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; }
   .sel-all { background: var(--panel2); }
   .sel-del { background: var(--danger); color: #fff; }
@@ -177,7 +177,7 @@
   #editor { z-index: 16; }
   .viewer .stage { background: #000; }
   .v-cats { padding: 10px 12px 2px; }
-  .v-nav { display: flex; align-items: center; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .v-nav { display: flex; align-items: center; gap: 8px; padding: 8px 12px calc(3px + env(safe-area-inset-bottom) / 3); }
   .v-nav .btn-icon:disabled { opacity: .3; }
   .v-hint { flex: 1; text-align: center; color: var(--muted); font-size: 13px; }
   .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
