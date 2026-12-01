@@ -51,7 +51,6 @@
   .reveal .words { font-size: 19px; font-weight: 600; color: var(--accent); white-space: pre-wrap; }
   .reveal .sentence { margin-top: 10px; white-space: pre-wrap; }
   .reveal .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
-  .move-btn { background: var(--accent); color: #111; font-weight: 700; border-radius: 10px; padding: 8px 12px; font-size: 15px; }
   .edit-link { color: var(--muted); font-size: 14px; text-decoration: underline; padding: 4px 0; }
   .empty { text-align: center; padding: 24px; color: var(--muted); }
   .empty h2 { color: var(--text); margin: 0 0 8px; font-size: 22px; }
@@ -183,6 +182,13 @@
   .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .item img { pointer-events: none; }
 
+  /* Своё окно подтверждения (вместо белого системного) */
+  .dialog { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; padding: 24px; }
+  .dialog.open { display: flex; }
+  .dialog .dlg { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 16px 16px; width: 100%; max-width: 340px; }
+  .dialog .dlg p { margin: 0 0 18px; color: var(--text); font-size: 16px; line-height: 1.4; text-align: center; white-space: pre-wrap; }
+  .dialog .dlg .row button { height: 46px; border-radius: 12px; background: var(--panel2); color: #fff; font-size: 16px; }
+  .dialog .dlg .row button.ok { font-weight: 700; }
   .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #333; color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 50; font-size: 15px;
     max-width: 90vw; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -214,9 +220,6 @@
     <div class="reveal" id="reveal">
       <div class="words" id="rWords"></div>
       <div class="sentence" id="rSentence"></div>
-      <div class="actions hidden" id="revealActions">
-        <button class="move-btn" id="moveBtn">✓ У рандомайзер</button>
-      </div>
     </div>
 
     <button class="float-btn fs-exit" id="fsExit" aria-label="Вийти з повного екрана">✕</button>
@@ -283,6 +286,11 @@
 
     <button class="dev-toggle" id="devToggle">⚙ Налаштування розробника ▸</button>
     <div id="devBox" class="hidden">
+    <div class="box">
+      <p><b>Статистика</b></p>
+      <p class="small" id="statsText"></p>
+    </div>
+
     <div class="box">
       <p><b>Синхронізація</b></p>
       <p class="small" id="syncInfo"></p>
@@ -360,6 +368,16 @@
     <h3 id="catModalTitle">Категорія</h3>
     <div id="catModalList"></div>
     <button class="btn-wide quiet" id="catModalCancel">Скасувати</button>
+  </div>
+</div>
+
+<div class="dialog" id="dialog">
+  <div class="dlg">
+    <p id="dlgText"></p>
+    <div class="row">
+      <button id="dlgCancel">Скасувати</button>
+      <button class="ok" id="dlgOk">Так</button>
+    </div>
   </div>
 </div>
 
@@ -457,6 +475,31 @@ function dbPut(rec) { return dbPutMany([rec]); }
 const $ = id => document.getElementById(id);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* Окно подтверждения в стиле приложения (системное confirm() на iPhone — белое).
+   askConfirm(текст) → Promise<true/false>;  askAlert(текст) → одна кнопка «OK». */
+let dlgResolve = null;
+function openDialog(text, okLabel, showCancel) {
+  return new Promise(resolve => {
+    if (dlgResolve) dlgResolve(false);
+    dlgResolve = resolve;
+    $('dlgText').textContent = text;
+    $('dlgOk').textContent = okLabel;
+    $('dlgCancel').classList.toggle('hidden', !showCancel);
+    $('dialog').classList.add('open');
+  });
+}
+function closeDialog(result) {
+  $('dialog').classList.remove('open');
+  const r = dlgResolve;
+  dlgResolve = null;
+  if (r) r(result);
+}
+const askConfirm = text => openDialog(text, 'Так', true);
+const askAlert = text => openDialog(text, 'OK', false);
+$('dlgOk').addEventListener('click', () => closeDialog(true));
+$('dlgCancel').addEventListener('click', () => closeDialog(false));
+$('dialog').addEventListener('click', e => { if (e.target === $('dialog')) closeDialog(false); });
 
 let toastTimer;
 function toast(msg) {
@@ -671,7 +714,7 @@ $('newCat').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 async function deleteCategory(name) {
   const ids = cards.filter(c => c.cat === name).map(c => c.id);
   const msg = `Видалити категорію «${name}»?` + (ids.length ? `\nЇї картки (${ids.length}) не видаляться, а стануть «Без категорії».` : '');
-  if (!confirm(msg)) return;
+  if (!await askConfirm(msg)) return;
   saveCats({ ...catsMem, [name]: { ...catsMem[name], name, deleted: true, updated: Date.now() } });
   excluded.delete(name);
   saveFilter();
@@ -827,7 +870,6 @@ function showCard(card, fromHistory = false) {
   $('empty').classList.add('hidden');
   $('rWords').textContent = card.words || '';
   $('rSentence').textContent = card.sentence || '';
-  $('revealActions').classList.toggle('hidden', statusOf(card) !== 'new');
   $('reveal').classList.remove('open');
   $('reveal').classList.remove('hidden');
   $('hint').classList.remove('hidden');
@@ -870,6 +912,7 @@ function showEmpty() {
    В повёрнутом полноэкранном режиме направления считаются относительно картинки. */
 let gStart = null;
 let rightTapTimer = null;
+let sideCloseAt = 0;   // когда нажатие по краю закрыло перевод
 const appEl = () => document.querySelector('.app');
 
 function toggleReveal() {
@@ -887,7 +930,7 @@ function tapFraction(e) {
   return (e.clientX - r.left) / r.width;
 }
 
-const anyOverlayOpen = () => viewerOpen() || $('editor').classList.contains('open') || $('catModal').classList.contains('open');
+const anyOverlayOpen = () => viewerOpen() || $('editor').classList.contains('open') || $('catModal').classList.contains('open') || $('dialog').classList.contains('open');
 const onMainScreen = () => !libraryOpen() && !anyOverlayOpen();
 const isStageTarget = el => !!(el && el.closest && el.closest('#stage') && !el.closest('.actions') && !el.closest('.float-btn'));
 
@@ -968,7 +1011,8 @@ document.addEventListener('pointerup', e => {
    • правая треть — следующая карточка;
    • левая треть — предыдущая;
    • двойное нажатие в левой или правой трети — перевод;
-   • середина — перевод.
+   • середина — перевод;
+   • если перевод открыт, нажатие по краю только закрывает его (не листает).
    Одиночное нажатие по краю срабатывает через 0.28 с: ждём, не будет ли второго. */
 function onTap(e) {
   if (!current) return;
@@ -976,6 +1020,10 @@ function onTap(e) {
   const side = f > 0.67 ? 'right' : f < 0.33 ? 'left' : null;
   if (side) {
     if (rightTapTimer) { clearTimeout(rightTapTimer); rightTapTimer = null; toggleReveal(); return; }
+    // Перевод открыт — нажатие по краю сначала только закрывает его (карточка остаётся).
+    // Быстрое второе нажатие сразу после закрытия (как «двойное») игнорируем.
+    if ($('reveal').classList.contains('open')) { toggleReveal(); sideCloseAt = Date.now(); return; }
+    if (Date.now() - sideCloseAt < 280) return;
     rightTapTimer = setTimeout(() => {
       rightTapTimer = null;
       if (side === 'right') goNext(); else goPrev();
@@ -1037,7 +1085,34 @@ function exitSeq() {
   if (el) el.scrollIntoView({ block: 'center' });
 }
 
+/* ---------- Статистика: сколько карточек пролистано (на этом устройстве) ----------
+   Считается каждый переход на другую карточку кнопкой «Далі», стрелками или нажатием по краю
+   на главном экране, отдельно для «Рандомайзера» и «Нових». Просмотр из «☰» не считается. */
+const STATS_KEY = 'kadry-stats';
+let stats = { main: 0, new: 0 };
+try { stats = { ...stats, ...JSON.parse(localStorage.getItem(STATS_KEY) || '{}') }; } catch {}
+function countFlip(beforeId) {
+  if (seq || !current || current.id === beforeId) return;
+  stats[mode === 'new' ? 'new' : 'main']++;
+  localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  renderStats();
+}
+function renderStats() {
+  const el = $('statsText');
+  if (el) el.innerHTML = `Пролистано карток:<br>• у «Рандомайзері»: <b>${stats.main}</b><br>• у «Нових»: <b>${stats.new}</b><br>• усього: <b>${stats.main + stats.new}</b>`;
+}
+
 function goNext() {
+  const before = current && current.id;
+  goNextRaw();
+  countFlip(before);
+}
+function goPrev() {
+  const before = current && current.id;
+  goPrevRaw();
+  countFlip(before);
+}
+function goNextRaw() {
   if (seq) { if (seq.index < seq.list.length - 1) { seq.index++; seqShow(); } return; }
   while (histPos < hist.length - 1) {
     histPos++;
@@ -1047,7 +1122,7 @@ function goNext() {
   }
   nextCard();
 }
-function goPrev() {
+function goPrevRaw() {
   if (seq) { if (seq.index > 0) { seq.index--; seqShow(); } return; }
   while (histPos > 0) {
     histPos--;
@@ -1108,11 +1183,6 @@ function scrollEditorToBottom() {
   const img = $('pickImg');
   if (!img.complete) img.addEventListener('load', go, { once: true });
 }
-$('moveBtn').addEventListener('click', async () => {
-  if (!current) return;
-  await setStatus([current.id], 'main');
-  toast('Перенесено в рандомайзер');
-});
 
 // Перенос карточек между «Новые» и «Рандомайзер»
 async function setStatus(ids, status) {
@@ -1190,6 +1260,12 @@ window.addEventListener('orientationchange', () => setTimeout(layout, 200));
 
 // На компьютере: стрелка вправо — следующий, пробел — показать/скрыть перевод
 document.addEventListener('keydown', e => {
+  // открыто окно подтверждения: Enter — «Так», Esc — «Скасувати», остальное не пропускаем
+  if ($('dialog').classList.contains('open')) {
+    if (e.key === 'Enter') { e.preventDefault(); closeDialog(true); }
+    if (e.key === 'Escape') { e.preventDefault(); closeDialog(false); }
+    return;
+  }
   // В просмотре по порядку: стрелки влево/вправо листают, пробел — перевод
   if (viewerOpen() && !$('editor').classList.contains('open')) {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -1438,7 +1514,7 @@ $('edSave').addEventListener('click', async () => {
 
 $('edDelete').addEventListener('click', async () => {
   if (!editingId) return;
-  if (!confirm('Видалити цю картку?')) return;
+  if (!await askConfirm('Видалити цю картку?')) return;
   const id = editingId;
   closeEditor();
   await deleteCards([id]);
@@ -1630,6 +1706,7 @@ function setDevOpen(on) {
   $('devBox').classList.toggle('hidden', !on);
   $('devToggle').textContent = on ? '⚙ Налаштування розробника ▾' : '⚙ Налаштування розробника ▸';
 }
+renderStats();
 $('devToggle').addEventListener('click', () => setDevOpen($('devBox').classList.contains('hidden')));
 
 /* ---------- Открыть / закрыть «☰» ----------
@@ -1666,7 +1743,7 @@ $('libClose').addEventListener('click', closeLibrary);
 $('moveAllNew').addEventListener('click', async () => {
   const ids = cards.filter(c => statusOf(c) === 'new').map(c => c.id);
   if (!ids.length) return;
-  if (!confirm(`Перенести всі нові картки (${ids.length}) у рандомайзер?`)) return;
+  if (!await askConfirm(`Перенести всі нові картки (${ids.length}) у рандомайзер?`)) return;
   const n = await setStatus(ids, 'main');
   toast(`Перенесено в рандомайзер: ${n}`);
 });
@@ -1722,7 +1799,7 @@ $('selCat').addEventListener('click', () => { if (selected.size) openCatModal();
 $('selDelete').addEventListener('click', async () => {
   const ids = [...selected];
   if (!ids.length) return;
-  if (!confirm(`Видалити вибрані картки: ${ids.length} шт.? Повернути їх можна буде лише з бекапу.`)) return;
+  if (!await askConfirm(`Видалити вибрані картки: ${ids.length} шт.? Повернути їх можна буде лише з бекапу.`)) return;
   try {
     setSelectMode(false);
     await deleteCards(ids);
@@ -2086,8 +2163,8 @@ $('syncNow').addEventListener('click', () => {
   if (!syncCfg()) { toast('Спочатку впиши репозиторій і ключ'); return; }
   runSync();
 });
-$('syncOff').addEventListener('click', () => {
-  if (!confirm('Вимкнути синхронізацію на цьому пристрої? Картки залишаться тут.')) return;
+$('syncOff').addEventListener('click', async () => {
+  if (!await askConfirm('Вимкнути синхронізацію на цьому пристрої? Картки залишаться тут.')) return;
   localStorage.removeItem(SYNC_KEY);
   markLibChanged();
   setSyncStatus('idle');
@@ -2204,7 +2281,7 @@ $('importInput').addEventListener('change', async e => {
   const have = new Set(cards.map(c => c.id));
   const fresh = data.cards.filter(c => c && c.id && c.image && !have.has(c.id));
   if (!fresh.length) { toast('Усі картки з файлу вже є'); return; }
-  if (!confirm(`У файлі ${data.cards.length} карт., нових: ${fresh.length}. Додати їх до словника?`)) return;
+  if (!await askConfirm(`У файлі ${data.cards.length} карт., нових: ${fresh.length}. Додати їх до словника?`)) return;
 
   try {
     const now = Date.now();
@@ -2301,8 +2378,8 @@ $('tgInput').addEventListener('change', async e => {
   if (already) report += `\nУже є в словнику або були видалені: ${already}.`;
   if (noText) report += `\nФото без підпису (пропущено): ${noText}.`;
   if (noFile) report += `\nФото не знайдено в папці (пропущено): ${noFile}. Перевір, що під час експорту стояла галочка «Фотографії».`;
-  if (!found.length) { alert(report); return; }
-  if (!confirm(report + '\n\nІмпортувати в рандомайзер?')) return;
+  if (!found.length) { await askAlert(report); return; }
+  if (!await askConfirm(report + '\n\nІмпортувати в рандомайзер?')) return;
 
   try {
     $('tgLabel').textContent = 'Імпортую…';
