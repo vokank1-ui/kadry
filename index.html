@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -135,11 +135,13 @@
   .item.selected .check { background: var(--danger); border-color: var(--danger); color: #fff; }
   .badge { display: inline-block; background: var(--accent); color: #111; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; }
   .selbar { display: flex; gap: 8px; padding: 10px 12px calc(4px + env(safe-area-inset-bottom) * 0.6); border-top: 1px solid var(--line); background: var(--bg); }
-  .selbar button { flex: 1; height: 50px; border-radius: 14px; font-weight: 700; }
-  .sel-all { background: var(--panel2); }
+  .selbar button { flex: 1; min-width: 0; height: 50px; border-radius: 14px; font-weight: 700; font-size: 14px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sel-all { background: var(--panel2); flex: 0 0 58px !important; }
   .sel-del { background: var(--danger); color: #fff; }
   .sel-cat { background: var(--accent); color: #111; }
   .sel-cat:disabled { opacity: .4; }
+  .sel-list { background: var(--panel2); }
+  .sel-list:disabled { opacity: .4; }
   .sel-del:disabled { opacity: .4; }
   h4 { margin: 24px 0 0; color: var(--muted); font-weight: 500; font-size: 14px; }
 
@@ -286,6 +288,12 @@
 
     <button class="dev-toggle" id="devToggle">⚙ Налаштування розробника ▸</button>
     <div id="devBox" class="hidden">
+    <div class="box hidden" id="remoteDelBox">
+      <p><b>Швидке видалення</b></p>
+      <p class="small" id="remoteDelText"></p>
+      <button class="btn-wide danger" id="remoteDelBtn" style="margin-top:10px"></button>
+    </div>
+
     <div class="box">
       <p><b>Статистика</b></p>
       <p class="small" id="statsText"></p>
@@ -336,7 +344,8 @@
   <div class="selbar hidden" id="selBar">
     <button class="sel-all" id="selAll">Усі</button>
     <button class="sel-cat" id="selCat" disabled>Категорія</button>
-    <button class="sel-del" id="selDelete" disabled>Видалити (0)</button>
+    <button class="sel-list" id="selList" disabled>Список</button>
+    <button class="sel-del" id="selDelete" disabled>Видалити</button>
   </div>
 </div>
 
@@ -762,6 +771,25 @@ function openCatModal() {
   }
   $('catModal').classList.add('open');
 }
+// То же окно — «Список»: куди покласти вибрані картки (Рандомайзер / Нові)
+function openListModal() {
+  const list = $('catModalList');
+  list.innerHTML = '';
+  $('catModalTitle').textContent = `Список для вибраних: ${selected.size} шт.`;
+  for (const [status, label] of [['main', 'Рандомайзер'], ['new', 'Нові']]) {
+    const b = document.createElement('button');
+    b.className = 'btn-wide';
+    b.textContent = label;
+    b.addEventListener('click', async () => {
+      closeCatModal();
+      const ids = [...selected];
+      setSelectMode(false);
+      try { await setStatus(ids, status); } catch (err) { toast('Не вдалося перенести: ' + err.message); }
+    });
+    list.append(b);
+  }
+  $('catModal').classList.add('open');
+}
 function closeCatModal() { $('catModal').classList.remove('open'); }
 $('catModalCancel').addEventListener('click', closeCatModal);
 $('catModal').addEventListener('click', e => { if (e.target === $('catModal')) closeCatModal(); });
@@ -786,6 +814,7 @@ function afterLocalChange() {
   markLibChanged();
   updateCount();
   refreshOpenLists();
+  renderRemoteDel();
   scheduleSync();
 }
 // Если открыт просмотр по порядку — обновляем только его (список под ним перерисуется при закрытии)
@@ -1235,6 +1264,13 @@ function layout() {
     return;
   }
   wasLandscape = phoneLandscape;
+  // iPhone после поворота иногда оставляет страницу сдвинутой — тогда нажатия по кнопкам
+  // попадают мимо (а свайпы работают). Возвращаем страницу на место.
+  const ae = document.activeElement;
+  if (!(ae && ae.matches && ae.matches('input, textarea, select'))) {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+  }
   const app = document.querySelector('.app');
   app.classList.toggle('seq', !!seq);
   app.classList.toggle('fs', fsMode);
@@ -1256,7 +1292,8 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && fsMode) { if (seq) exitSeq(); else setFullscreen(false); }
 });
 window.addEventListener('resize', layout);
-window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+// iPhone сообщает новые размеры экрана с опозданием — пересчитываем несколько раз
+window.addEventListener('orientationchange', () => { for (const t of [100, 300, 700]) setTimeout(layout, t); });
 
 // На компьютере: стрелка вправо — следующий, пробел — показать/скрыть перевод
 document.addEventListener('keydown', e => {
@@ -1528,6 +1565,7 @@ let thumbUrls = [];
 const libraryOpen = () => $('library').classList.contains('open');
 
 function renderLibrary() {
+  renderRemoteDel();
   thumbUrls.forEach(u => URL.revokeObjectURL(u));
   thumbUrls = [];
   $('libTitle').textContent = `Словник (${cards.length})`;
@@ -1704,7 +1742,12 @@ $('gridFilter').addEventListener('change', () => {
 
 function setDevOpen(on) {
   $('devBox').classList.toggle('hidden', !on);
-  $('devToggle').textContent = on ? '⚙ Налаштування розробника ▾' : '⚙ Налаштування розробника ▸';
+  renderRemoteDel();
+}
+// Надпись кнопки; если ждут «Швидке видалення» — показываем, сколько (видно и в закрытом виде)
+function renderDevToggle(nDel) {
+  const on = !$('devBox').classList.contains('hidden');
+  $('devToggle').textContent = '⚙ Налаштування розробника ' + (on ? '▾' : '▸') + (nDel ? ` · 🗑 ${nDel}` : '');
 }
 renderStats();
 $('devToggle').addEventListener('click', () => setDevOpen($('devBox').classList.contains('hidden')));
@@ -1771,9 +1814,10 @@ function refreshSelection() {
     el.classList.toggle('selected', on);
     el.querySelector('.check').textContent = on ? '✓' : '';
   }
-  $('selDelete').textContent = `Видалити (${selected.size})`;
+  $('selDelete').textContent = 'Видалити';
   $('selDelete').disabled = selected.size === 0;
   $('selCat').disabled = selected.size === 0;
+  $('selList').disabled = selected.size === 0;
   const vis = visibleCards();
   $('selAll').textContent = vis.length && vis.every(c => selected.has(c.id)) ? 'Зняти' : 'Усі';
   $('gridTitle').textContent = selectMode
@@ -1796,10 +1840,11 @@ $('selAll').addEventListener('click', () => {
   refreshSelection();
 });
 $('selCat').addEventListener('click', () => { if (selected.size) openCatModal(); });
+$('selList').addEventListener('click', () => { if (selected.size) openListModal(); });
 $('selDelete').addEventListener('click', async () => {
   const ids = [...selected];
   if (!ids.length) return;
-  if (!await askConfirm(`Видалити вибрані картки: ${ids.length} шт.? Повернути їх можна буде лише з бекапу.`)) return;
+  if (!await askConfirm(`Видалити вибрані картки: ${ids.length} шт.? Повернути їх можна буде лише з бекапу. На інших пристроях вони залишаться.`)) return;
   try {
     setSelectMode(false);
     await deleteCards(ids);
@@ -1916,11 +1961,15 @@ async function syncOnce() {
   // ---- 1. Забираем с GitHub то, что новее, чем на этом устройстве ----
   const incoming = [];
   const adopt = [];
+  const remoteDel = new Set();
   for (const [id, r] of Object.entries(rc)) {
     const l = recordOf(id);
     const lu = l ? (l.updated || 0) : -1;
     const ru = r.updated || 0;
     if (l && lu > ru) continue;                                  // здесь новее — отправим ниже
+    // Удаление НЕ синхронизируется: карточку удалили на другом устройстве, а здесь она есть —
+    // оставляем её и показываем в «Швидке видалення» (удалить здесь можно одной кнопкой)
+    if (r.deleted && l && !l.deleted) { remoteDel.add(id); continue; }
     if (l && lu === ru && !!l.deleted === !!r.deleted) {         // та же версия
       if (!l.deleted && !l.dirty && !l.img && r.img) adopt.push({ l, img: r.img });
       continue;
@@ -1966,12 +2015,14 @@ async function syncOnce() {
   }
   if (toStore.length) await dbPutMany(toStore);
   if (changed || catsChanged) refreshAfterSync();
+  setRemoteDeleted(remoteDel);
 
   // ---- 2. Отправляем на GitHub то, что изменилось на этом устройстве ----
   const pushList = [];
   for (const l of [...cards, ...tombs.values()]) {
     const r = rc[l.id];
     if (l.deleted) { if (l.dirty) pushList.push(l); continue; }
+    if (remoteDel.has(l.id)) continue;   // на GitHub она удалена — не возвращаем её туда
     if (l.dirty || !r || (l.updated || 0) > (r.updated || 0) || !(l.img && remote.paths.has(l.img))) pushList.push(l);
   }
   if (!pushList.length && !catsPush) { lastCommit = remote.commitSha; return 'done'; }
@@ -2031,6 +2082,36 @@ async function syncOnce() {
   if (store.length) await dbPutMany(store);
   return more ? 'more' : 'done';
 }
+
+/* ---------- Швидке видалення ----------
+   Удаление карточек между устройствами НЕ синхронизируется. Если на другом устройстве карточки удалили,
+   здесь они остаются, а в «Налаштування розробника» появляется кнопка «Видалити N карток» —
+   нажал, и они удаляются и здесь. Список хранится на устройстве и обновляется при каждой синхронизации. */
+const REMOTE_DEL_KEY = 'kadry-remote-deleted';
+let remoteDeleted = new Set();
+try { remoteDeleted = new Set(JSON.parse(localStorage.getItem(REMOTE_DEL_KEY) || '[]')); } catch {}
+function setRemoteDeleted(set) {
+  remoteDeleted = new Set(set);
+  localStorage.setItem(REMOTE_DEL_KEY, JSON.stringify([...remoteDeleted]));
+  renderRemoteDel();
+}
+function renderRemoteDel() {
+  const ids = [...remoteDeleted].filter(id => cards.some(c => c.id === id));
+  $('remoteDelBox').classList.toggle('hidden', !ids.length);
+  $('remoteDelText').textContent = `На іншому пристрої видалили карток: ${ids.length}. Тут вони ще є.`;
+  $('remoteDelBtn').textContent = `Видалити ${ids.length} шт.`;
+  renderDevToggle(ids.length);
+  return ids;
+}
+$('remoteDelBtn').addEventListener('click', async () => {
+  const ids = renderRemoteDel();
+  if (!ids.length) return;
+  if (!await askConfirm(`Видалити тут карток: ${ids.length}? На іншому пристрої їх уже видалили.`)) return;
+  try {
+    await deleteCards(ids);
+    setRemoteDeleted([]);
+  } catch (err) { toast('Не вдалося видалити: ' + err.message); }
+});
 
 // Любое изменение → отправка через 1 секунду (несколько быстрых изменений уходят одним разом)
 function scheduleSync(delay = 1000) {
