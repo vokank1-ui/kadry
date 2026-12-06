@@ -850,9 +850,25 @@ function setMode(m) {
 $('tabMain').addEventListener('click', () => setMode('main'));
 $('tabNew').addEventListener('click', () => setMode('new'));
 
+/* «Нові» на главном экране идут ПО ПОРЯДКУ: от старых к новым (как добавлялись), по кругу.
+   Место запоминается: после перезапуска или смены вкладки продолжаем с той же карточки. */
+const NEW_POS_KEY = 'kadry-new-pos';
+const newKey = c => [c.created || 0, c.id];
+const keyCmp = (a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+function nextNewCard(p) {
+  const list = p.slice().sort((a, b) => keyCmp(newKey(a), newKey(b)));
+  let pos = null, strict = false;
+  if (current && statusOf(current) === 'new' && list.includes(current)) { pos = newKey(current); strict = true; }
+  else { try { pos = JSON.parse(localStorage.getItem(NEW_POS_KEY)); } catch {} }
+  const card = (pos && list.find(c => { const d = keyCmp(newKey(c), pos); return strict ? d > 0 : d >= 0; })) || list[0];
+  localStorage.setItem(NEW_POS_KEY, JSON.stringify(newKey(card)));
+  showCard(card);
+}
+
 function nextCard() {
   const p = pool();
   if (!p.length) { showEmpty(); return; }
+  if (mode === 'new') { nextNewCard(p); return; }
   if (!deck.length) {
     deck = shuffle(p.map(c => c.id));
     // чтобы новый круг не начался с той же карточки
@@ -871,7 +887,12 @@ function nextCard() {
 // Следующая картинка колоды готовится заранее, чтобы смена была мгновенной
 let preload = null;   // { id, image, url }
 function preloadNext() {
-  const id = deck[deck.length - 1];
+  let id = deck[deck.length - 1];
+  if (mode === 'new' && current) {   // «Нові» по порядку — готовим следующую по порядку
+    const list = pool().sort((a, b) => keyCmp(newKey(a), newKey(b)));
+    const nx = list.find(c => keyCmp(newKey(c), newKey(current)) > 0) || list[0];
+    id = nx && nx.id;
+  }
   if (!id || (preload && preload.id === id)) return;
   const c = cards.find(x => x.id === id);
   if (!c) return;
@@ -884,6 +905,7 @@ function preloadNext() {
 
 function showCard(card, fromHistory = false) {
   if (!fromHistory) histPush(card.id);
+  if (mode === 'new' && !seq && statusOf(card) === 'new') localStorage.setItem(NEW_POS_KEY, JSON.stringify(newKey(card)));
   current = card;
   if (frameUrl) URL.revokeObjectURL(frameUrl);
   if (preload && preload.id === card.id && preload.image === card.image) {
