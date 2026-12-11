@@ -157,6 +157,12 @@
   .add-cat button { width: 50px; border-radius: 12px; background: var(--accent); color: #111; font-size: 24px; font-weight: 700; }
   .dev-toggle { display: block; margin: 0 0 12px; color: var(--muted); font-size: 14px; padding: 8px 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .en-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .en-head label.field { margin-bottom: 6px; }
+  .ocr-btn { flex: none; margin-bottom: 4px; padding: 7px 12px; border-radius: 10px; background: var(--panel2); color: var(--text); font-size: 14px; }
+  .ocr-btn:disabled { opacity: .5; }
+  .ocr-status { color: var(--muted); font-size: 13px; margin-top: 4px; min-height: 0; }
+  .grid-search { margin-top: 8px; }
   .chips button { padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 15px; }
   .chips button.active { border-color: var(--accent); color: var(--accent); }
   .sheet-body.kb-pad { padding-bottom: 60vh; }   /* место, чтобы поле можно было поднять над клавиатурой */
@@ -250,6 +256,13 @@
       <input type="file" accept="image/*" id="fileInput" class="vh">
     </label>
 
+    <div class="en-head">
+      <label class="field" for="edEn">Англійською</label>
+      <button type="button" class="ocr-btn" id="ocrBtn">🔍 Розпізнати з кадру</button>
+    </div>
+    <textarea id="edEn" rows="2" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="ocr-status hidden" id="ocrStatus"></div>
+
     <label class="field" for="edWords">Слова і переклад</label>
     <textarea id="edWords" rows="3"></textarea>
 
@@ -335,6 +348,7 @@
 
     <button class="btn-wide accent hidden" id="moveAllNew" style="margin:0 0 12px"></button>
 
+    <input class="text grid-search" id="gridSearch" type="search" placeholder="🔍 Пошук" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
     <div class="grid-head">
       <h4 id="gridTitle"></h4>
       <select class="text" id="gridFilter" aria-label="Показати картки"></select>
@@ -395,7 +409,7 @@
 <script>
 /* =====================================================================
    Хранилище на устройстве: IndexedDB.
-   Карточка: { id, created, updated, image (Blob), words, sentence,
+   Карточка: { id, created, updated, image (Blob), en (английский текст с кадра), words, sentence,
                status: 'new' | 'main', img (путь картинки на GitHub), dirty (есть неотправленные изменения) }
    Удалённая карточка («надгробие»): { id, deleted: true, updated, dirty } — нужна, чтобы удаление
    дошло до других устройств.
@@ -1490,6 +1504,8 @@ function openEditor(id = null) {
   $('edTitle').textContent = card ? 'Редагувати картку' : 'Нова картка';
   $('edWords').value = card ? card.words : '';
   $('edSentence').value = card ? card.sentence : '';
+  $('edEn').value = card ? (card.en || '') : '';
+  ocrToken++; setOcrStatus(''); $('ocrBtn').disabled = false;
   edStatus = card ? statusOf(card) : 'new';
   renderSeg();
   // Нова картка получает категорию, выбранную в прошлый раз (удобно, когда добавляешь пачку из одного сериала)
@@ -1503,6 +1519,7 @@ function openEditor(id = null) {
   $('editor').querySelector('.sheet-body').scrollTop = 0;   // по умолчанию — сверху
 }
 function closeEditor() {
+  ocrToken++;                          // распознавание, если шло, больше не нужно
   $('editor').classList.remove('open');
   setPickPreview(null);
 }
@@ -1516,6 +1533,7 @@ async function handlePicked(file) {
   pendingImage = await prepareImage(file);
   $('pickText').innerHTML = PICK_HTML;
   setPickPreview(pendingImage);
+  if (!$('edEn').value.trim()) runOcr(pendingImage);   // поле пустое — сразу распознаём текст с кадра
 }
 $('fileInput').addEventListener('change', e => {
   const file = e.target.files[0];
@@ -1540,6 +1558,7 @@ $('pick').addEventListener('drop', e => {
 $('edSave').addEventListener('click', async () => {
   const words = $('edWords').value.trim();
   const sentence = $('edSentence').value.trim();
+  const en = $('edEn').value.trim();
   const old = editingId ? cards.find(c => c.id === editingId) : null;
   const image = pendingImage || (old && old.image);
   if (!image) { toast('Обери скриншот'); return; }
@@ -1547,8 +1566,8 @@ $('edSave').addEventListener('click', async () => {
 
   const now = Date.now();
   const card = old
-    ? { ...old, image, words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
-    : { id: newId(), created: now, updated: now, image, words, sentence, status: edStatus, cat: edCat, dirty: true, img: null };
+    ? { ...old, image, en, words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
+    : { id: newId(), created: now, updated: now, image, en, words, sentence, status: edStatus, cat: edCat, dirty: true, img: null };
   if (!old) localStorage.setItem(LAST_CAT_KEY, edCat);
 
   try {
@@ -1742,7 +1761,16 @@ $('vStage').addEventListener('click', () => {
 
 // Какие карточки показывать в списке (выпадающий список над карточками)
 let gridFilter = '*';
-const visibleCards = () => cards.filter(c => gridFilter === '*' || catOf(c) === gridFilter);
+// Поиск в «☰»: по английскому тексту, словам, переводу предложения и категории (без учёта регистра)
+let gridQuery = '';
+const matchesQuery = c => !gridQuery ||
+  [c.en, c.words, c.sentence, catOf(c)].some(t => (t || '').toLowerCase().includes(gridQuery));
+const visibleCards = () => cards.filter(c => (gridFilter === '*' || catOf(c) === gridFilter) && matchesQuery(c));
+let searchTimer = null;
+$('gridSearch').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { gridQuery = $('gridSearch').value.trim().toLowerCase(); renderLibrary(); }, 200);
+});
 function renderGridFilter() {
   const s = $('gridFilter');
   const opts = [['*', 'Усі категорії'], ['', 'Без категорії'], ...activeCatNames().map(n => [n, n])];
@@ -2027,7 +2055,7 @@ async function syncOnce() {
     const image = x.image || (l && !l.deleted ? l.image : null);
     if (!image) continue;
     const card = {
-      id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '',
+      id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '', en: r.en || '',
       status: r.status === 'new' ? 'new' : 'main', cat: r.cat || '', img: r.img, image, dirty: false,
     };
     upsertLocal(card); toStore.push(card); changed = true;
@@ -2078,7 +2106,7 @@ async function syncOnce() {
     if (r && !r.deleted && r.img && r.img !== img) delPath(r.img);
     newIndex[l.id] = {
       id: l.id, created: l.created, updated: l.updated || l.created,
-      words: l.words || '', sentence: l.sentence || '', status: statusOf(l), cat: l.cat || '', img,
+      words: l.words || '', sentence: l.sentence || '', en: l.en || '', status: statusOf(l), cat: l.cat || '', img,
     };
     pushed.push({ rec: l, img });
   }
@@ -2280,6 +2308,109 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', () => scheduleSync(300));
 
 /* =====================================================================
+   Распознавание английского текста с кадра (Tesseract.js)
+   Библиотека грузится из интернета при первом распознавании (~10 МБ), потом берётся из кэша браузера.
+   Субтитры обычно внизу кадра и светлые: сначала ищем текст в нижней половине (светлые буквы → чёрные
+   на белом), если ничего не нашлось — во всём кадре. Мусор (обрывки фона) отбрасываем по уверенности.
+   ===================================================================== */
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocrWorkerP = null, ocrToken = 0, ocrProgress = null;
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('немає інтернету?'));
+    document.head.append(sc);
+  });
+}
+function getOcrWorker() {
+  if (!ocrWorkerP) ocrWorkerP = (async () => {
+    if (!window.Tesseract) await loadScript(TESS_URL);
+    return Tesseract.createWorker('eng', 1, { logger: m => ocrProgress && ocrProgress(m) });
+  })().catch(e => { ocrWorkerP = null; throw e; });
+  return ocrWorkerP;
+}
+function setOcrStatus(text) {
+  $('ocrStatus').textContent = text;
+  $('ocrStatus').classList.toggle('hidden', !text);
+}
+// Кадр → холст для распознавания. part: 'bottom' (нижняя половина, бинаризация) или 'full' (весь, серый)
+async function ocrCanvas(blob, part) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const sy = part === 'bottom' ? Math.round(H * 0.5) : 0, sh = H - sy;
+    const k = Math.min(1, 1600 / W);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(W * k); cv.height = Math.round(sh * k);
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, sy, W, sh, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const y = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2];
+      const v = part === 'bottom' ? (y > 165 ? 0 : 255) : y;
+      a[i] = a[i + 1] = a[i + 2] = v;
+    }
+    ctx.putImageData(d, 0, 0);
+    return cv;
+  } finally { URL.revokeObjectURL(url); }
+}
+function cleanOcr(data) {
+  const lines = (data.lines || []).filter(l => {
+    const t = l.text.trim();
+    const letters = (t.match(/[A-Za-z]/g) || []).length;
+    return t.length >= 2 && l.confidence >= 55 && letters / t.replace(/\s/g, '').length >= 0.6;
+  });
+  const text = lines.map(l => l.text.trim()).join(' ')
+    .replace(/\|/g, 'I').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  // Выкидываем одиночные обрывки: «q», «»», «)», висящее «-» в конце
+  const tok = text.split(/\s+/).filter(Boolean);
+  return tok.filter((t, i) => {
+    if (t === '-' || t === '—') return i < tok.length - 1;                 // тире диалога перед репликой
+    if (!/[A-Za-z0-9]/.test(t)) return false;                               // одни значки
+    if (/^[A-Za-z]$/.test(t)) return /^[IaAO]$/.test(t);                    // одна буква: только I, a, O
+    return true;
+  }).join(' ').trim();
+}
+async function runOcr(blob) {
+  if (!blob) { toast('Спершу обери скриншот'); return; }
+  const my = ++ocrToken;
+  const btn = $('ocrBtn');
+  const before = $('edEn').value;     // если пока шло распознавание ты сам начал писать — не затираем
+  btn.disabled = true;
+  setOcrStatus('Розпізнаю текст…');
+  ocrProgress = m => {
+    if (my !== ocrToken) return;
+    if (m.status === 'recognizing text') setOcrStatus(`Розпізнаю текст… ${Math.round(m.progress * 100)}%`);
+    else if (/load/.test(m.status)) setOcrStatus('Завантажую розпізнавання (лише перший раз)…');
+  };
+  try {
+    const w = await getOcrWorker();
+    let text = '';
+    for (const part of ['bottom', 'full']) {
+      const { data } = await w.recognize(await ocrCanvas(blob, part));
+      if (my !== ocrToken) return;
+      text = cleanOcr(data);
+      if (text) break;
+    }
+    if (my !== ocrToken) return;
+    if (text && $('edEn').value !== before) setOcrStatus('');
+    else if (text) { $('edEn').value = text; setOcrStatus(''); }
+    else setOcrStatus('Текст на кадрі не знайдено — впиши вручну.');
+  } catch (e) {
+    if (my === ocrToken) setOcrStatus('Не вдалося розпізнати: ' + e.message);
+  } finally {
+    if (my === ocrToken) btn.disabled = false;
+  }
+}
+$('ocrBtn').addEventListener('click', () => {
+  const old = editingId ? cards.find(c => c.id === editingId) : null;
+  runOcr(pendingImage || (old && old.image));
+});
+
+/* =====================================================================
    Бэкап: экспорт и импорт (JSON с картинками внутри)
    ===================================================================== */
 const LAST_EXPORT_KEY = 'kadry-last-export';
@@ -2322,7 +2453,7 @@ $('exportBtn').addEventListener('click', async () => {
       const c = cards[i];
       const image = await blobToDataURL(c.image);
       parts.push((i ? ',' : '') + JSON.stringify({
-        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, image,
+        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, en: c.en || '', image,
       }));
     }
     parts.push(']}');
@@ -2396,6 +2527,7 @@ $('importInput').addEventListener('change', async e => {
       cat: c.cat || '',
       words: c.words || '',
       sentence: c.sentence || '',
+      en: c.en || '',
       image: dataURLToBlob(c.image),
       img: null,
       dirty: true,
