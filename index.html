@@ -256,12 +256,14 @@
       <input type="file" accept="image/*" id="fileInput" class="vh">
     </label>
 
+    <div id="edEnBox">
     <div class="en-head">
       <label class="field" for="edEn">Англійською</label>
       <button type="button" class="ocr-btn" id="ocrBtn">🔍 Розпізнати з кадру</button>
     </div>
     <textarea id="edEn" rows="2" autocapitalize="off" spellcheck="false"></textarea>
     <div class="ocr-status hidden" id="ocrStatus"></div>
+    </div>
 
     <label class="field" for="edWords">Слова і переклад</label>
     <textarea id="edWords" rows="3"></textarea>
@@ -310,6 +312,7 @@
     <div class="box">
       <p><b>Статистика</b></p>
       <p class="small" id="statsText"></p>
+      <p class="small" id="ocrInfo"></p>
     </div>
 
     <div class="box">
@@ -1506,6 +1509,8 @@ function openEditor(id = null) {
   $('edSentence').value = card ? card.sentence : '';
   $('edEn').value = card ? (card.en || '') : '';
   ocrToken++; setOcrStatus(''); $('ocrBtn').disabled = false;
+  // Новая карточка — без поля «Англійською» (текст распознается сам в фоне после сохранения)
+  $('edEnBox').classList.toggle('hidden', !card);
   edStatus = card ? statusOf(card) : 'new';
   renderSeg();
   // Нова картка получает категорию, выбранную в прошлый раз (удобно, когда добавляешь пачку из одного сериала)
@@ -1533,7 +1538,8 @@ async function handlePicked(file) {
   pendingImage = await prepareImage(file);
   $('pickText').innerHTML = PICK_HTML;
   setPickPreview(pendingImage);
-  if (!$('edEn').value.trim()) runOcr(pendingImage);   // поле пустое — сразу распознаём текст с кадра
+  // Правка карточки и новый скриншот — сразу распознаём текст нового кадра в поле «Англійською»
+  if (editingId) { $('edEn').value = ''; runOcr(pendingImage); }
 }
 $('fileInput').addEventListener('change', e => {
   const file = e.target.files[0];
@@ -1566,7 +1572,7 @@ $('edSave').addEventListener('click', async () => {
 
   const now = Date.now();
   const card = old
-    ? { ...old, image, en, words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
+    ? { ...old, image, en, ocr: en ? true : (pendingImage ? false : !!old.ocr), words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
     : { id: newId(), created: now, updated: now, image, en, words, sentence, status: edStatus, cat: edCat, dirty: true, img: null };
   if (!old) localStorage.setItem(LAST_CAT_KEY, edCat);
 
@@ -1588,6 +1594,7 @@ $('edSave').addEventListener('click', async () => {
     nextCard();
   }
   if (!old) toast(statusOf(card) === 'new' ? 'Додано в «Нові»' : 'Додано в рандомайзер');
+  setTimeout(bgOcr, 500);   // распознать текст новой карточки в фоне
 });
 
 $('edDelete').addEventListener('click', async () => {
@@ -1872,7 +1879,8 @@ function refreshSelection() {
   $('selAll').textContent = vis.length && vis.every(c => selected.has(c.id)) ? 'Зняти' : 'Усі';
   $('gridTitle').textContent = selectMode
     ? `Вибрано: ${selected.size}`
-    : (vis.length ? `Карток: ${vis.length}` : 'Карток немає');
+    : (vis.length ? `Карток: ${vis.length}` : 'Карток немає')
+      + (gridQuery && cards.some(needsOcr) ? ` · текст ще розпізнається (${cards.filter(needsOcr).length})` : '');
 }
 
 $('libSelect').addEventListener('click', () => setSelectMode(!selectMode));
@@ -2055,7 +2063,7 @@ async function syncOnce() {
     const image = x.image || (l && !l.deleted ? l.image : null);
     if (!image) continue;
     const card = {
-      id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '', en: r.en || '',
+      id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '', en: r.en || '', ocr: !!r.ocr,
       status: r.status === 'new' ? 'new' : 'main', cat: r.cat || '', img: r.img, image, dirty: false,
     };
     upsertLocal(card); toStore.push(card); changed = true;
@@ -2106,7 +2114,7 @@ async function syncOnce() {
     if (r && !r.deleted && r.img && r.img !== img) delPath(r.img);
     newIndex[l.id] = {
       id: l.id, created: l.created, updated: l.updated || l.created,
-      words: l.words || '', sentence: l.sentence || '', en: l.en || '', status: statusOf(l), cat: l.cat || '', img,
+      words: l.words || '', sentence: l.sentence || '', en: l.en || '', ocr: !!l.ocr, status: statusOf(l), cat: l.cat || '', img,
     };
     pushed.push({ rec: l, img });
   }
@@ -2220,6 +2228,7 @@ async function runSync(quiet = false) {
 }
 
 function refreshAfterSync() {
+  setTimeout(bgOcr, 1000);
   updateCount();
   refreshOpenLists();
   if (seq) {   // просмотр из «☰»: карточка не обязана подходить вкладке/фильтру
@@ -2372,7 +2381,8 @@ function cleanOcr(data) {
     if (!/[A-Za-z0-9]/.test(t)) return false;                               // одни значки
     if (/^[A-Za-z]$/.test(t)) return /^[IaAO]$/.test(t);                    // одна буква: только I, a, O
     return true;
-  }).join(' ').trim();
+  }).map((t, i, a) => t === '1' && /^[a-z']/.test(a[i + 1] || '') ? 'I' : t)   // «1 will» → «I will»
+    .join(' ').trim();
 }
 async function runOcr(blob) {
   if (!blob) { toast('Спершу обери скриншот'); return; }
@@ -2387,14 +2397,7 @@ async function runOcr(blob) {
     else if (/load/.test(m.status)) setOcrStatus('Завантажую розпізнавання (лише перший раз)…');
   };
   try {
-    const w = await getOcrWorker();
-    let text = '';
-    for (const part of ['bottom', 'full']) {
-      const { data } = await w.recognize(await ocrCanvas(blob, part));
-      if (my !== ocrToken) return;
-      text = cleanOcr(data);
-      if (text) break;
-    }
+    const text = await ocrText(blob);
     if (my !== ocrToken) return;
     if (text && $('edEn').value !== before) setOcrStatus('');
     else if (text) { $('edEn').value = text; setOcrStatus(''); }
@@ -2405,6 +2408,60 @@ async function runOcr(blob) {
     if (my === ocrToken) btn.disabled = false;
   }
 }
+// Текст с кадра: сначала нижняя половина (субтитры), если пусто — весь кадр
+async function ocrText(blob) {
+  const w = await getOcrWorker();
+  for (const part of ['bottom', 'full']) {
+    const { data } = await w.recognize(await ocrCanvas(blob, part));
+    const text = cleanOcr(data);
+    if (text) return text;
+  }
+  return '';
+}
+
+/* ---------- Фоновое распознавание ----------
+   Всем карточкам, где ещё нет английского текста, текст распознаётся сам, по одной, пока приложение открыто
+   (сначала самые новые). Результат сохраняется в карточку и уходит в синхронизацию.
+   ocr: true — «уже распознавали» (даже если текста на кадре не нашлось), чтобы не гонять повторно.
+   Нет интернета — ждём, пока появится. */
+const needsOcr = c => !c.ocr && !(c.en || '').trim();
+let bgOcrRunning = false, bgOcrFailed = false;
+async function bgOcr() {
+  if (bgOcrRunning) return;
+  bgOcrRunning = true; bgOcrFailed = false;
+  try {
+    for (;;) {
+      const editing = $('editor').classList.contains('open') ? editingId : null;
+      const todo = cards.filter(c => needsOcr(c) && c.id !== editing).sort((a, b) => b.created - a.created);
+      renderOcrInfo();
+      if (!todo.length) break;
+      const c = todo[0];
+      const text = await ocrText(c.image);
+      const fresh = cards.find(x => x.id === c.id);
+      if (fresh !== c) continue;                       // пока распознавали, карточку изменили — проверим заново
+      const rec = { ...c, en: text, ocr: true, updated: Date.now(), dirty: true };
+      await dbPutMany([rec]);
+      upsertLocal(rec);
+      if (current && current.id === rec.id) current = rec;
+      if (editingId === rec.id && $('editor').classList.contains('open') && !$('edEn').value) $('edEn').value = text;
+      scheduleSync(5000);
+      await sleep(200);
+    }
+  } catch (e) {
+    bgOcrFailed = true;                                // скорее всего нет интернета — повторим, когда появится
+  } finally {
+    bgOcrRunning = false;
+    renderOcrInfo();
+  }
+}
+function renderOcrInfo() {
+  const left = cards.filter(needsOcr).length, total = cards.length;
+  $('ocrInfo').textContent = !total ? '' :
+    `Англійський текст із кадрів: розпізнано ${total - left} з ${total}` +
+    (left ? (bgOcrFailed ? ' (продовжу, коли буде інтернет)' : ' (розпізнається…)') : '');
+}
+window.addEventListener('online', () => setTimeout(bgOcr, 2000));
+
 $('ocrBtn').addEventListener('click', () => {
   const old = editingId ? cards.find(c => c.id === editingId) : null;
   runOcr(pendingImage || (old && old.image));
@@ -2453,7 +2510,7 @@ $('exportBtn').addEventListener('click', async () => {
       const c = cards[i];
       const image = await blobToDataURL(c.image);
       parts.push((i ? ',' : '') + JSON.stringify({
-        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, en: c.en || '', image,
+        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, en: c.en || '', ocr: !!c.ocr, image,
       }));
     }
     parts.push(']}');
@@ -2528,6 +2585,7 @@ $('importInput').addEventListener('change', async e => {
       words: c.words || '',
       sentence: c.sentence || '',
       en: c.en || '',
+      ocr: !!c.ocr,
       image: dataURLToBlob(c.image),
       img: null,
       dirty: true,
@@ -2677,6 +2735,7 @@ function makeIcon() {
   renderSyncInfo();
   nextCard();
   runSync();
+  setTimeout(bgOcr, 3000);   // распознать английский текст в карточках, где его ещё нет
 })();
 </script>
 </body>
