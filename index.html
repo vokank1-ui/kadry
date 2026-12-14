@@ -163,6 +163,46 @@
   .ocr-btn:disabled { opacity: .5; }
   .ocr-status { color: var(--muted); font-size: 13px; margin-top: 4px; min-height: 0; }
   .grid-search { margin-top: 8px; }
+  /* ---------- Правая панель «UA → EN»: сначала перевод текстом, нажатие — кадр ---------- */
+  .mirror-text { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; padding: 24px 22px; text-align: center; color: #fff; pointer-events: none; overflow: hidden; }
+  .mirror-text .w { font-size: 26px; font-weight: 700; line-height: 1.3; white-space: pre-wrap; }
+  .mirror-text .s { font-size: 19px; line-height: 1.45; white-space: pre-wrap; color: #fff; }
+  .mirror-text .none { color: var(--muted); font-size: 16px; }
+  .app.mirror:not(.seq) .mirror-text { display: flex; }
+  .app.mirror:not(.seq) #reveal, .app.mirror:not(.seq) .hint { display: none !important; }
+  .app.mirror:not(.seq) #frame { visibility: hidden; }
+  .app.mirror:not(.seq) #stage.revealed #frame { visibility: visible; }
+  .app.mirror:not(.seq) #stage.revealed .mirror-text { display: none; }
+  .app.mirror:not(.seq) #empty:not(.hidden) ~ .mirror-text { display: none; }
+  .mirror-chip { flex: none; padding: 0 9px; height: 40px; line-height: 40px; border-radius: 10px; background: var(--panel); color: var(--accent); font-size: 13px; font-weight: 700; display: none; }
+  .app.mirror:not(.seq) .mirror-chip { display: block; }
+
+  /* ---------- Статистика (как в «Рахунку») ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
+  .kpi { background: var(--panel2); border-radius: 16px; padding: 10px 6px; text-align: center; }
+  .kpi b { display: block; font-size: 26px; font-weight: 800; line-height: 1.1; }
+  .kpi span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .st-title { margin: 14px 0 0; font-size: 16px; font-weight: 800; color: var(--accent); }
+  .st-title:first-child { margin-top: 6px; }
+  .st-h { margin: 4px 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-bottom: 6px; }
+  .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; min-width: 0; }
+  .bars .b .col { width: 100%; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 6px 6px 3px 3px; overflow: hidden; }
+  .bars .b .col i { display: block; width: 100%; }
+  .bars .b .col i.m { background: var(--accent); }
+  .bars .b .col i.n { background: var(--ok); }
+  .bars .b .col.zero { height: 3px; background: var(--panel2); }
+  .bars .b em { font-style: normal; font-size: 10px; color: var(--muted); height: 12px; }
+  .bars .b u { text-decoration: none; font-size: 10px; color: var(--muted); }
+  .bars .b.today u { color: var(--text); font-weight: 700; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .days { display: flex; flex-direction: column; gap: 6px; }
+  .days .d { display: flex; align-items: center; gap: 10px; background: var(--panel2); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+  .days .d .t { flex: 1; min-width: 0; }
+  .days .d small { display: block; color: var(--muted); font-size: 12px; }
+  .days .d .v { font-weight: 800; font-size: 18px; }
   .chips button { padding: 8px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 15px; }
   .chips button.active { border-color: var(--accent); color: var(--accent); }
   .sheet-body.kb-pad { padding-bottom: 60vh; }   /* место, чтобы поле можно было поднять над клавиатурой */
@@ -208,6 +248,7 @@
 <!-- ================= Главный экран ================= -->
 <div class="app">
   <div class="top">
+    <span class="mirror-chip" id="mirrorChip" title="Спершу переклад, потім кадр">UA→EN</span>
     <div class="tabs">
       <button id="tabMain">Рандомайзер<span class="n" id="cntMain"></span></button>
       <button id="tabNew">Нові<span class="n" id="cntNew"></span></button>
@@ -224,6 +265,7 @@
       <h2 id="emptyTitle"></h2>
       <p id="emptyText"></p>
     </div>
+    <div class="mirror-text" id="mText"><div class="w" id="mWords"></div><div class="s" id="mSentence"></div></div>
 
     <div class="reveal" id="reveal">
       <div class="words" id="rWords"></div>
@@ -311,7 +353,7 @@
 
     <div class="box">
       <p><b>Статистика</b></p>
-      <p class="small" id="statsText"></p>
+      <div id="statsText"></div>
       <p class="small" id="ocrInfo"></p>
     </div>
 
@@ -612,12 +654,21 @@ let deck = [];                // перемешанная «колода» id т
 let current = null;           // карточка на экране
 let frameUrl = null;
 let lastTap = 0;
-let mode = localStorage.getItem('kadry-mode') === 'new' ? 'new' : 'main';
+// Две панели главного экрана: обычная и правая «UA → EN» (mirror). У каждой своя вкладка и своё место в «Нових».
+let mirror = localStorage.getItem('kadry-mirror') === '1';
+const modeKey = () => mirror ? 'kadry-mode-m' : 'kadry-mode';
+let mode = localStorage.getItem(modeKey()) === 'new' ? 'new' : 'main';
 
 const statusOf = c => (c.status === 'new' ? 'new' : 'main');
+/* Списки правой панели «UA→EN» — свои (поле mstatus). Пока карточку там не переносили, mstatus нет и она лежит
+   так же, как была на главной в момент обновления: при любом переносе на главной старое место сначала
+   «замораживается» в mstatus, поэтому переносы на одной панели не трогают другую. */
+const mstatusOf = c => (c.mstatus === 'new' ? 'new' : c.mstatus === 'main' ? 'main' : statusOf(c));
+const listOf = c => (mirror && !seq ? mstatusOf(c) : statusOf(c));
+const freezeM = (old, rec) => (old && old.mstatus === undefined ? { ...rec, mstatus: statusOf(old) } : rec);
 const recordOf = id => cards.find(c => c.id === id) || tombs.get(id);
 // Карточки текущей вкладки. В рандомайзере учитывается фильтр по категориям.
-const pool = () => cards.filter(c => statusOf(c) === mode && (mode !== 'main' || inFilter(c)));
+const pool = () => cards.filter(c => listOf(c) === mode && (mode !== 'main' || inFilter(c)));
 
 /* =====================================================================
    Категории (сериалы)
@@ -844,8 +895,8 @@ function refreshOpenLists() {
    Главный экран
    ===================================================================== */
 function updateCount() {
-  const nNew = cards.filter(c => statusOf(c) === 'new').length;
-  const nMain = cards.filter(c => statusOf(c) === 'main' && inFilter(c)).length;
+  const nNew = cards.filter(c => listOf(c) === 'new').length;
+  const nMain = cards.filter(c => listOf(c) === 'main' && inFilter(c)).length;
   $('cntMain').textContent = nMain ? nMain : '';
   $('cntNew').textContent = nNew ? nNew : '';
   $('tabMain').classList.toggle('active', mode === 'main');
@@ -857,10 +908,22 @@ function updateCount() {
 function setMode(m) {
   if (mode === m) return;
   mode = m;
-  localStorage.setItem('kadry-mode', m);
+  localStorage.setItem(modeKey(), m);
   deck = [];
   current = null;
   hist = []; histPos = -1;     // у каждой вкладки своя история
+  updateCount();
+  nextCard();
+}
+/* Переход между панелями: палец влево на главной — правая панель «UA → EN»; палец вправо — назад */
+function setMirror(on) {
+  if (mirror === on) return;
+  mirror = on;
+  localStorage.setItem('kadry-mirror', on ? '1' : '0');
+  mode = localStorage.getItem(modeKey()) === 'new' ? 'new' : 'main';
+  deck = []; current = null;
+  hist = []; histPos = -1;
+  layout();
   updateCount();
   nextCard();
 }
@@ -869,16 +932,16 @@ $('tabNew').addEventListener('click', () => setMode('new'));
 
 /* «Нові» на главном экране идут ПО ПОРЯДКУ: от старых к новым (как добавлялись), по кругу.
    Место запоминается: после перезапуска или смены вкладки продолжаем с той же карточки. */
-const NEW_POS_KEY = 'kadry-new-pos';
+const newPosKey = () => mirror ? 'kadry-new-pos-m' : 'kadry-new-pos';
 const newKey = c => [c.created || 0, c.id];
 const keyCmp = (a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
 function nextNewCard(p) {
   const list = p.slice().sort((a, b) => keyCmp(newKey(a), newKey(b)));
   let pos = null, strict = false;
-  if (current && statusOf(current) === 'new' && list.includes(current)) { pos = newKey(current); strict = true; }
-  else { try { pos = JSON.parse(localStorage.getItem(NEW_POS_KEY)); } catch {} }
+  if (current && listOf(current) === 'new' && list.includes(current)) { pos = newKey(current); strict = true; }
+  else { try { pos = JSON.parse(localStorage.getItem(newPosKey())); } catch {} }
   const card = (pos && list.find(c => { const d = keyCmp(newKey(c), pos); return strict ? d > 0 : d >= 0; })) || list[0];
-  localStorage.setItem(NEW_POS_KEY, JSON.stringify(newKey(card)));
+  localStorage.setItem(newPosKey(), JSON.stringify(newKey(card)));
   showCard(card);
 }
 
@@ -896,7 +959,7 @@ function nextCard() {
   while (deck.length) {
     const id = deck.pop();
     const card = cards.find(c => c.id === id);
-    if (card && statusOf(card) === mode) { showCard(card); return; }
+    if (card && listOf(card) === mode) { showCard(card); return; }
   }
   nextCard();
 }
@@ -922,7 +985,7 @@ function preloadNext() {
 
 function showCard(card, fromHistory = false) {
   if (!fromHistory) histPush(card.id);
-  if (mode === 'new' && !seq && statusOf(card) === 'new') localStorage.setItem(NEW_POS_KEY, JSON.stringify(newKey(card)));
+  if (mode === 'new' && !seq && listOf(card) === 'new') localStorage.setItem(newPosKey(), JSON.stringify(newKey(card)));
   current = card;
   if (frameUrl) URL.revokeObjectURL(frameUrl);
   if (preload && preload.id === card.id && preload.image === card.image) {
@@ -938,7 +1001,11 @@ function showCard(card, fromHistory = false) {
   $('empty').classList.add('hidden');
   $('rWords').textContent = card.words || '';
   $('rSentence').textContent = card.sentence || '';
+  $('mWords').textContent = card.words || '';
+  $('mSentence').textContent = card.sentence || '';
+  if (!card.words && !card.sentence) $('mWords').innerHTML = '<span class="none">(без перекладу)</span>';
   $('reveal').classList.remove('open');
+  $('stage').classList.remove('revealed');
   $('reveal').classList.remove('hidden');
   $('hint').classList.remove('hidden');
   $('moreBtn').classList.remove('hidden');
@@ -950,6 +1017,7 @@ function showEmpty() {
   $('frame').classList.add('hidden');
   $('frame').removeAttribute('src');
   $('reveal').classList.remove('open');
+  $('stage').classList.remove('revealed');
   $('reveal').classList.add('hidden');
   $('hint').classList.add('hidden');
   if (mode === 'new') {
@@ -958,7 +1026,7 @@ function showEmpty() {
   } else if (!cards.length) {
     $('emptyTitle').textContent = 'Карток поки немає';
     $('emptyText').textContent = 'Натисни «＋», щоб додати першу, або завантаж бекап через «☰ → Налаштування розробника → Імпорт».';
-  } else if (cards.some(c => statusOf(c) === 'main')) {
+  } else if (cards.some(c => listOf(c) === 'main')) {
     $('emptyTitle').textContent = 'Під фільтр нічого не підходить';
     $('emptyText').textContent = 'Постав галочки біля потрібних категорій у «☰ → Фільтр рандомайзера».';
   } else {
@@ -983,8 +1051,10 @@ let rightTapTimer = null;
 let sideCloseAt = 0;   // когда нажатие по краю закрыло перевод
 const appEl = () => document.querySelector('.app');
 
+// «Перевод»: на обычной панели — выезжает перевод; на правой «UA → EN» — вместо текста появляется кадр
 function toggleReveal() {
   $('reveal').classList.toggle('open');
+  $('stage').classList.toggle('revealed', $('reveal').classList.contains('open'));
   $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
 }
 // Смещение пальца в координатах картинки (в режиме поворота она повёрнута на 90°)
@@ -1023,7 +1093,11 @@ function onSwipe(dx, dy, isFull, onStage) {
   if (Math.abs(dx) > Math.abs(dy) * 1.3) {
     // палец вправо — настройки выезжают слева (с любого места главного экрана, кроме полного экрана)
     if (dx > 0 && seq) { exitSeq(); return; }        // просмотр из «☰» — назад в «☰»
-    if (dx > 0 && !isFull) openLibrary();
+    if (seq || isFull) return;
+    // справа от главной — панель «UA → EN»: палец влево — туда, палец вправо — обратно
+    if (dx < 0 && !mirror) { setMirror(true); return; }
+    if (dx > 0 && mirror) { setMirror(false); return; }
+    if (dx > 0) openLibrary();
     return;
   }
   const up = onStage && dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.3 && current;
@@ -1155,19 +1229,129 @@ function exitSeq() {
 
 /* ---------- Статистика: сколько карточек пролистано (на этом устройстве) ----------
    Считается каждый переход на другую карточку кнопкой «Далі», стрелками или нажатием по краю
-   на главном экране, отдельно для «Рандомайзера» и «Нових». Просмотр из «☰» не считается. */
-const STATS_KEY = 'kadry-stats';
-let stats = { main: 0, new: 0 };
-try { stats = { ...stats, ...JSON.parse(localStorage.getItem(STATS_KEY) || '{}') }; } catch {}
+   на главном экране, отдельно для «Рандомайзера» и «Нових». Просмотр из «☰» не считается.
+   По дням: { days: { 'ГГГГ-ММ-ДД': { main, new } } }.
+   legacy — то, что насчитала старая версия без дат: идёт только в «усього», ни к какому дню не приписывается. */
+const STATS_KEY = 'kadry-stats2';
+const OLD_STATS_KEY = 'kadry-stats';
+let stats = { legacy: { main: 0, new: 0 }, days: {}, mdays: {} };   // mdays — правая панель «UA→EN», считается отдельно
+try {
+  const saved = JSON.parse(localStorage.getItem(STATS_KEY) || 'null');
+  if (saved) stats = { legacy: { main: 0, new: 0, ...saved.legacy }, legacyUntil: saved.legacyUntil || '', days: saved.days || {}, mdays: saved.mdays || {} };
+  else {
+    const old = JSON.parse(localStorage.getItem(OLD_STATS_KEY) || 'null');
+    if (old) {
+      const d = new Date();
+      stats.legacy = { main: old.main || 0, new: old.new || 0 };
+      stats.legacyUntil = `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    }
+  }
+} catch {}
+const pad2 = n => String(n).padStart(2, '0');
+const dayKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const todayKey = () => dayKey(new Date());
+const shiftDay = (k, n) => { const [y, m, d] = k.split('-').map(Number); return dayKey(new Date(y, m - 1, d + n)); };
+const WD = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+// Статистика одной панели: D — её дни (stats.days — обычная, stats.mdays — «UA→EN»)
+const dayOf = (D, k) => D[k] || { main: 0, new: 0 };
+const daySum = (D, k) => { const d = dayOf(D, k); return (d.main || 0) + (d.new || 0); };
+
 function countFlip(beforeId) {
   if (seq || !current || current.id === beforeId) return;
-  stats[mode === 'new' ? 'new' : 'main']++;
+  const D = mirror ? stats.mdays : stats.days;
+  const k = todayKey();
+  const d = D[k] = { main: 0, new: 0, ...D[k] };
+  d[mode === 'new' ? 'new' : 'main']++;
   localStorage.setItem(STATS_KEY, JSON.stringify(stats));
-  renderStats();
+  if (!$('devBox').classList.contains('hidden')) renderStats();
 }
+function dayStreak(D) {
+  let k = todayKey(), n = 0;
+  if (!daySum(D, k)) k = shiftDay(k, -1);     // сегодня ещё не листал — серия не сгорает до конца дня
+  while (daySum(D, k)) { n++; k = shiftDay(k, -1); }
+  return n;
+}
+function dayLabel(k) {
+  const today = todayKey();
+  if (k === today) return 'Сьогодні';
+  if (k === shiftDay(today, -1)) return 'Вчора';
+  const [y, m, d] = k.split('-').map(Number);
+  return `${WD[new Date(y, m - 1, d).getDay()]}, ${d}.${pad2(m)}` + (y !== new Date().getFullYear() ? `.${y}` : '');
+}
+const hEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+// Две отдельные статистики, НЕ суммируются: «EN → UA» (главная панель) и «UA → EN» (правая)
 function renderStats() {
-  const el = $('statsText');
-  if (el) el.innerHTML = `Пролистано карток:<br>• у «Рандомайзері»: <b>${stats.main}</b><br>• у «Нових»: <b>${stats.new}</b><br>• усього: <b>${stats.main + stats.new}</b>`;
+  const box = $('statsText');
+  if (!box) return;
+  box.replaceChildren(
+    ...statsBlock('EN → UA (головна панель)', stats.days, stats.legacy),
+    ...statsBlock('UA → EN (права панель)', stats.mdays, null));
+}
+function statsBlock(title, D, legacy) {
+  const h = hEl, out = [];
+  const today = todayKey();
+  const keys = Object.keys(D).filter(k => daySum(D, k)).sort().reverse();
+  const tot = { main: legacy ? legacy.main : 0, new: legacy ? legacy.new : 0 };
+  for (const k of keys) { tot.main += dayOf(D, k).main || 0; tot.new += dayOf(D, k).new || 0; }
+
+  const head = h('div', 'st-title', title);
+  out.push(head);
+  // Сегодня / всего / серия
+  const kp = h('div', 'kpis');
+  for (const [v, l] of [[daySum(D, today), 'сьогодні'], [tot.main + tot.new, 'карток усього'], ['🔥' + dayStreak(D), 'днів підряд']]) {
+    const c = h('div', 'kpi'); c.append(h('b', '', v), h('span', '', l)); kp.append(c);
+  }
+  out.push(kp);
+
+  // Последние 14 дней: столбик = рандомайзер (жёлтый) + нові (зелёный)
+  out.push(h('div', 'st-h', 'Пролистано за 14 днів'));
+  const days = Array.from({ length: 14 }, (_, i) => shiftDay(today, i - 13));
+  const mx = Math.max(1, ...days.map(k => daySum(D, k)));
+  const bars = h('div', 'bars');
+  for (const k of days) {
+    const d = dayOf(D, k), sum = daySum(D, k);
+    const b = h('div', 'b' + (k === today ? ' today' : ''));
+    const col = h('div', 'col' + (sum ? '' : ' zero'));
+    if (sum) {
+      col.style.height = Math.max(4, sum / mx * 88) + 'px';
+      const n = h('i', 'n'); n.style.flex = String(d.new || 0);
+      const m = h('i', 'm'); m.style.flex = String(d.main || 0);
+      col.append(n, m);
+    }
+    const [y, mo, dd] = k.split('-').map(Number);
+    b.append(h('em', '', sum || ''), col, h('u', '', WD[new Date(y, mo - 1, dd).getDay()]));
+    bars.append(b);
+  }
+  out.push(bars);
+  const lg = h('div', 'legend');
+  for (const [cls, t] of [['var(--accent)', 'Рандомайзер'], ['var(--ok)', 'Нові']]) {
+    const sp = h('span'); const i = h('i'); i.style.background = cls; sp.append(i, t); lg.append(sp);
+  }
+  out.push(lg);
+
+  // По дням (все дни, когда листал)
+  if (keys.length) {
+    out.push(h('div', 'st-h', 'По днях'));
+    const list = h('div', 'days');
+    for (const k of keys.slice(0, 60)) {
+      const d = dayOf(D, k);
+      const row = h('div', 'd');
+      const t = h('div', 't', dayLabel(k));
+      t.append(h('small', '', `Рандомайзер ${d.main || 0} · Нові ${d.new || 0}`));
+      row.append(t, h('span', 'v', daySum(D, k)));
+      list.append(row);
+    }
+    out.push(list);
+  }
+  // Всего за всё время (+ старый счёт без дат)
+  const all = h('p', 'small');
+  all.style.margin = '10px 0 4px';
+  const lg2 = legacy ? legacy.main + legacy.new : 0;
+  all.textContent = `Усього: Рандомайзер ${tot.main} · Нові ${tot.new}` +
+    (lg2 ? ` (з них ${lg2} — пролистано до ${stats.legacyUntil || 'оновлення'}, без розбивки по днях)` : '');
+  out.push(all);
+  return out;
 }
 
 function goNext() {
@@ -1222,7 +1406,7 @@ async function sendCurrentToOtherList() {
   haptic();
   await sleep(200);
   try {
-    const n = await setStatus([id], target);
+    const n = await setStatus([id], target, mirror && !seq ? 'mstatus' : 'status');
     if (seq) {
       // карточка остаётся в списке «☰» — просто идём к следующей
       if (seq.index < seq.list.length - 1) seq.index++;
@@ -1253,13 +1437,20 @@ function scrollEditorToBottom() {
 }
 
 // Перенос карточек между «Новые» и «Рандомайзер»
-async function setStatus(ids, status) {
+// field: 'status' — списки главной панели, 'mstatus' — правой «UA→EN»
+async function setStatus(ids, status, field = 'status') {
   const now = Date.now();
   const list = [];
   for (const id of ids) {
     const c = cards.find(x => x.id === id);
-    if (!c || statusOf(c) === status) continue;
-    list.push({ ...c, status, updated: now, dirty: true });
+    if (!c) continue;
+    if (field === 'mstatus') {
+      if (mstatusOf(c) === status) continue;
+      list.push({ ...c, mstatus: status, updated: now, dirty: true });
+    } else {
+      if (statusOf(c) === status) continue;
+      list.push(freezeM(c, { ...c, status, updated: now, dirty: true }));
+    }
   }
   if (!list.length) return 0;
   await dbPutMany(list);
@@ -1312,6 +1503,7 @@ function layout() {
   }
   const app = document.querySelector('.app');
   app.classList.toggle('seq', !!seq);
+  app.classList.toggle('mirror', mirror);
   app.classList.toggle('fs', fsMode);
   app.classList.toggle('full', fsMode || phoneLandscape);
   app.classList.toggle('rot', fsMode && h > w);
@@ -1362,8 +1554,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); }
   if (e.key === ' ') {
     e.preventDefault();
-    $('reveal').classList.toggle('open');
-    $('hint').classList.toggle('hidden', $('reveal').classList.contains('open'));
+    toggleReveal();
   }
 });
 
@@ -1375,6 +1566,7 @@ let editingId = null;
 let pendingImage = null;
 let pickUrl = null;
 let edStatus = 'new';
+let edField = 'status';   // «Куди покласти» в редакторе — списки той панели, откуда открыли
 
 function setPickPreview(blob) {
   if (pickUrl) URL.revokeObjectURL(pickUrl);
@@ -1511,7 +1703,8 @@ function openEditor(id = null) {
   ocrToken++; setOcrStatus(''); $('ocrBtn').disabled = false;
   // Новая карточка — без поля «Англійською» (текст распознается сам в фоне после сохранения)
   $('edEnBox').classList.toggle('hidden', !card);
-  edStatus = card ? statusOf(card) : 'new';
+  edField = mirror && !seq ? 'mstatus' : 'status';
+  edStatus = card ? (edField === 'mstatus' ? mstatusOf(card) : statusOf(card)) : 'new';
   renderSeg();
   // Нова картка получает категорию, выбранную в прошлый раз (удобно, когда добавляешь пачку из одного сериала)
   const lastCat = localStorage.getItem(LAST_CAT_KEY) || '';
@@ -1572,8 +1765,10 @@ $('edSave').addEventListener('click', async () => {
 
   const now = Date.now();
   const card = old
-    ? { ...old, image, en, ocr: en ? true : (pendingImage ? false : !!old.ocr), words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
-    : { id: newId(), created: now, updated: now, image, en, words, sentence, status: edStatus, cat: edCat, dirty: true, img: null };
+    ? (edField === 'mstatus'
+      ? { ...old, image, en, ocr: en ? true : (pendingImage ? false : !!old.ocr), words, sentence, mstatus: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }
+      : freezeM(old, { ...old, image, en, ocr: en ? true : (pendingImage ? false : !!old.ocr), words, sentence, status: edStatus, cat: edCat, updated: now, dirty: true, img: pendingImage ? null : old.img }))
+    : { id: newId(), created: now, updated: now, image, en, words, sentence, status: edStatus, mstatus: edStatus, cat: edCat, dirty: true, img: null };
   if (!old) localStorage.setItem(LAST_CAT_KEY, edCat);
 
   try {
@@ -1593,7 +1788,7 @@ $('edSave').addEventListener('click', async () => {
   } else if (!current) {
     nextCard();
   }
-  if (!old) toast(statusOf(card) === 'new' ? 'Додано в «Нові»' : 'Додано в рандомайзер');
+  if (!old) toast(edStatus === 'new' ? 'Додано в «Нові»' : 'Додано в рандомайзер');
   setTimeout(bgOcr, 500);   // распознать текст новой карточки в фоне
 });
 
@@ -1799,6 +1994,7 @@ $('gridFilter').addEventListener('change', () => {
 
 function setDevOpen(on) {
   $('devBox').classList.toggle('hidden', !on);
+  if (on) renderStats();
   renderRemoteDel();
 }
 // Надпись кнопки; если ждут «Швидке видалення» — показываем, сколько (видно и в закрытом виде)
@@ -2065,6 +2261,7 @@ async function syncOnce() {
     const card = {
       id, created: r.created || r.updated, updated: r.updated, words: r.words || '', sentence: r.sentence || '', en: r.en || '', ocr: !!r.ocr,
       status: r.status === 'new' ? 'new' : 'main', cat: r.cat || '', img: r.img, image, dirty: false,
+      ...(r.mstatus ? { mstatus: r.mstatus === 'new' ? 'new' : 'main' } : {}),
     };
     upsertLocal(card); toStore.push(card); changed = true;
   }
@@ -2114,7 +2311,7 @@ async function syncOnce() {
     if (r && !r.deleted && r.img && r.img !== img) delPath(r.img);
     newIndex[l.id] = {
       id: l.id, created: l.created, updated: l.updated || l.created,
-      words: l.words || '', sentence: l.sentence || '', en: l.en || '', ocr: !!l.ocr, status: statusOf(l), cat: l.cat || '', img,
+      words: l.words || '', sentence: l.sentence || '', en: l.en || '', ocr: !!l.ocr, status: statusOf(l), ...(l.mstatus ? { mstatus: l.mstatus } : {}), cat: l.cat || '', img,
     };
     pushed.push({ rec: l, img });
   }
@@ -2510,7 +2707,7 @@ $('exportBtn').addEventListener('click', async () => {
       const c = cards[i];
       const image = await blobToDataURL(c.image);
       parts.push((i ? ',' : '') + JSON.stringify({
-        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), cat: c.cat || '', words: c.words, sentence: c.sentence, en: c.en || '', ocr: !!c.ocr, image,
+        id: c.id, created: c.created, updated: c.updated, status: statusOf(c), ...(c.mstatus ? { mstatus: c.mstatus } : {}), cat: c.cat || '', words: c.words, sentence: c.sentence, en: c.en || '', ocr: !!c.ocr, image,
       }));
     }
     parts.push(']}');
@@ -2581,6 +2778,7 @@ $('importInput').addEventListener('change', async e => {
       created: c.created || now,
       updated: Math.max(c.updated || c.created || now, (tombs.get(c.id) || {}).updated + 1 || 0),
       status: c.status === 'new' ? 'new' : 'main',
+      ...(c.mstatus ? { mstatus: c.mstatus === 'new' ? 'new' : 'main' } : {}),
       cat: c.cat || '',
       words: c.words || '',
       sentence: c.sentence || '',
