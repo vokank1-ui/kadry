@@ -161,6 +161,7 @@
   .en-head label.field { margin-bottom: 6px; }
   .ocr-btn { flex: none; margin-bottom: 4px; padding: 7px 12px; border-radius: 10px; background: var(--panel2); color: var(--text); font-size: 14px; }
   .ocr-btn:disabled { opacity: .5; }
+  .head-btns { display: flex; gap: 6px; flex: none; }
   .ocr-status { color: var(--muted); font-size: 13px; margin-top: 4px; min-height: 0; }
   .grid-search { margin-top: 8px; }
   /* ---------- Правая панель «UA → EN»: сначала перевод текстом, нажатие — кадр ---------- */
@@ -308,16 +309,25 @@
     <div id="edEnBox">
     <div class="en-head">
       <label class="field" for="edEn">Англійською</label>
-      <button type="button" class="ocr-btn" id="ocrBtn">🔍 Розпізнати з кадру</button>
+      <span class="head-btns">
+        <button type="button" class="ocr-btn" data-paste="edEn">📋 Вставити</button>
+        <button type="button" class="ocr-btn" id="ocrBtn">🔍 З кадру</button>
+      </span>
     </div>
     <textarea id="edEn" rows="2" autocapitalize="off" spellcheck="false"></textarea>
     <div class="ocr-status hidden" id="ocrStatus"></div>
     </div>
 
-    <label class="field" for="edWords">Слова і переклад</label>
+    <div class="en-head">
+      <label class="field" for="edWords">Слова і переклад</label>
+      <button type="button" class="ocr-btn" data-paste="edWords">📋 Вставити</button>
+    </div>
     <textarea id="edWords" rows="3"></textarea>
 
-    <label class="field" for="edSentence">Переклад усього речення</label>
+    <div class="en-head">
+      <label class="field" for="edSentence">Переклад усього речення</label>
+      <button type="button" class="ocr-btn" data-paste="edSentence">📋 Вставити</button>
+    </div>
     <textarea id="edSentence" rows="3"></textarea>
 
     <label class="field">Категорія</label>
@@ -2665,6 +2675,23 @@ function renderOcrInfo() {
     (left ? (bgOcrFailed ? ' (продовжу, коли буде інтернет)' : ' (розпізнається…)') : '');
 }
 window.addEventListener('online', () => setTimeout(bgOcr, 2000));
+
+/* «📋 Вставити» — текст из буфера обмена сразу в поле. Пустое поле — заменяется, иначе добавляется с новой строки.
+   iPhone при этом может показать маленькую кнопку «Вставити» — её нужно нажать (так iPhone защищает буфер). */
+document.querySelectorAll('[data-paste]').forEach(btn => btn.addEventListener('click', async () => {
+  const field = $(btn.dataset.paste);
+  let text = '';
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    field.focus();
+    toast('Не вдалося прочитати буфер — встав вручну (довге натискання в полі → «Вставити»)');
+    return;
+  }
+  text = (text || '').trim();
+  if (!text) { toast('Буфер обміну порожній'); return; }
+  field.value = field.value.trim() ? field.value.replace(/\s+$/, '') + '\n' + text : text;
+}));
 
 $('ocrBtn').addEventListener('click', () => {
   const old = editingId ? cards.find(c => c.id === editingId) : null;
