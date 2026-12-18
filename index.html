@@ -1441,16 +1441,24 @@ $('next').addEventListener('click', goNext);
 $('moreBtn').addEventListener('click', () => {
   if (!current) return;
   openEditor(current.id);
-  // В рандомайзере сразу прокручиваем вниз к «Куди покласти»: забытое слово — одно нажатие «Нові» и «Зберегти»
-  if (mode === 'main') scrollEditorToBottom();
-});
-function scrollEditorToBottom() {
-  const body = $('editor').querySelector('.sheet-body');
-  const go = () => { body.scrollTop = body.scrollHeight; };
-  requestAnimationFrame(go);
-  // картинка может догрузиться чуть позже и сдвинуть всё вниз — прокручиваем ещё раз
+  // «⋯» — окно карточки сразу открывается прокрученным вниз («Категорія», «Куди покласти», «Видалити картку»)
+  scrollEditorToBottom();
+}
+);
+/* Прокрутка вниз без видимого «проезда»: окно держим невидимым, пока скриншот не загрузится
+   (иначе он догружается и сдвигает всё), ставим прокрутку в самый низ и только потом показываем. */
+async function scrollEditorToBottom() {
+  const ed = $('editor'), body = ed.querySelector('.sheet-body');
+  ed.style.visibility = 'hidden';
   const img = $('pickImg');
-  if (!img.complete) img.addEventListener('load', go, { once: true });
+  try {
+    if (!img.classList.contains('hidden') && img.decode) {
+      await Promise.race([img.decode().catch(() => {}), sleep(400)]);
+    }
+  } finally {
+    body.scrollTop = body.scrollHeight;
+    ed.style.visibility = '';
+  }
 }
 
 // Перенос карточек между «Новые» и «Рандомайзер»
